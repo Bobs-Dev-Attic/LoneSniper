@@ -43,6 +43,14 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Enemy")
 	TArray<TObjectPtr<UAnimSequence>> Deaths;
 
+	/** Head shot from behind while standing. When empty the enemy goes limp at once. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Enemy")
+	TObjectPtr<UAnimSequence> HeadshotBack;
+
+	/** Head shot from the front while crouching in cover. When empty the enemy goes limp at once. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Enemy")
+	TObjectPtr<UAnimSequence> HeadshotCrouching;
+
 	/** Bone that holds the rifle. Found automatically for the mannequin and Mixamo when empty. */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Enemy")
 	FName HandBone;

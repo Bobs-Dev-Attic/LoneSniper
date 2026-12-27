@@ -546,7 +546,7 @@ float AEnemySoldier::TakeDamage(float Damage, const FDamageEvent& Event, AContro
 		}
 		if (Health <= 0.f)
 		{
-			Die(Zone);
+			Die(Zone, Direction);
 		}
 	}
 	else
@@ -565,9 +565,24 @@ float AEnemySoldier::TakeDamage(float Damage, const FDamageEvent& Event, AContro
 	return Applied;
 }
 
-void AEnemySoldier::Die(EHitZone Zone)
+UAnimSequence* AEnemySoldier::PickDeath(EHitZone Zone, const FVector& ShotDirection) const
 {
-	const bool bRunning = GetVelocity().SizeSquared2D() > FMath::Square(200.0);
+	if (!Data || !Animation || GetVelocity().SizeSquared2D() > FMath::Square(200.0))
+	{
+		return nullptr; // the clips start from standing or crouching still
+	}
+	const bool bCrouching = State == EEnemyState::InCover;
+	if (Zone == EHitZone::Head)
+	{
+		const bool bFromBehind = (ShotDirection | GetActorForwardVector()) > 0.0;
+		return bCrouching == bFromBehind ? nullptr : bCrouching ? Data->HeadshotCrouching.Get() : Data->HeadshotBack.Get();
+	}
+	return Data->Deaths.IsEmpty() ? nullptr : Data->Deaths[FMath::RandHelper(Data->Deaths.Num())].Get();
+}
+
+void AEnemySoldier::Die(EHitZone Zone, const FVector& ShotDirection)
+{
+	UAnimSequence* Clip = PickDeath(Zone, ShotDirection); // before the state and speed change
 	SetState(EEnemyState::Dead);
 	FlashMesh->SetVisibility(false);
 	FlashLight->SetVisibility(false);
@@ -575,8 +590,7 @@ void AEnemySoldier::Die(EHitZone Zone)
 	GetCharacterMovement()->StopMovementImmediately();
 	GetCapsuleComponent()->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 
-	UAnimSequence* Clip = Data && !Data->Deaths.IsEmpty() ? Data->Deaths[FMath::RandHelper(Data->Deaths.Num())].Get() : nullptr;
-	if (Clip && Animation && Zone != EHitZone::Head && !bRunning)
+	if (Clip)
 	{
 		Animation->SetAdjustment(FPoseAdjustment());
 		Animation->PlayOnce(Clip);

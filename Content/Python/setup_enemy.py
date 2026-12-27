@@ -41,7 +41,13 @@ def pick(names):
 
 
 def pick_deaths(names):
-    return sorted(n for n in names if re.search(r"death|dying", n.lower()))
+    """Returns the body-shot clips, and the two head-shot clips by role (or None)."""
+    deaths = sorted(n for n in names if re.search(r"death|dying", n.lower()))
+    heads = [n for n in deaths if re.search(r"head", n.lower())]
+    return [n for n in deaths if n not in heads], {
+        "headshot_back": next((n for n in heads if "back" in n.lower() and "crouch" not in n.lower()), None),
+        "headshot_crouching": next((n for n in heads if "crouch" in n.lower() and "back" not in n.lower()), None),
+    }
 
 
 def import_fbx(character, clips):
@@ -99,8 +105,11 @@ def run(folder, mesh_name=None):
             setup_player.match_speed(clips[name].get_asset(), data.get_editor_property(f"{role}_speed"), (0, 1))
         data.set_editor_property(role, clips[name].get_asset() if name else None)
         (unreal.log if name else unreal.log_warning)(f"setup_enemy: {role} = {name or 'NOT FOUND'}")
-    deaths = pick_deaths(clips)
+    deaths, headshots = pick_deaths(clips)
     data.set_editor_property("deaths", [clips[name].get_asset() for name in deaths])
     unreal.log(f"setup_enemy: deaths = {', '.join(deaths) or 'none'}")
+    for role, name in headshots.items():
+        data.set_editor_property(role, clips[name].get_asset() if name else None)
+        unreal.log(f"setup_enemy: {role} = {name or 'none'}")
     unreal.EditorAssetLibrary.save_loaded_asset(data)
     unreal.log(f"setup_enemy: saved {path}. Press Play to see it.")

@@ -28,8 +28,11 @@ class PickTest(unittest.TestCase):
              "cover": "Idle Crouching"})
 
     def test_deaths(self):
-        self.assertEqual(pick_deaths(["Dying_2", "Rifle_Idle", "MM_Death_Front_01", "Dying_1"]),
-                         ["Dying_1", "Dying_2", "MM_Death_Front_01"])
+        body, heads = pick_deaths(["Dying_2", "Rifle_Idle", "MM_Death_Front_01", "Dying_1",
+                                   "Death_From_Back_Headshot", "Death_Crouching_Headshot_Front"])
+        self.assertEqual(body, ["Dying_1", "Dying_2", "MM_Death_Front_01"])
+        self.assertEqual(heads, {"headshot_back": "Death_From_Back_Headshot",
+                                 "headshot_crouching": "Death_Crouching_Headshot_Front"})
 
     def test_nothing_found(self):
         self.assertEqual(pick([]), dict.fromkeys(("idle", "walk", "run", "aim", "cover")))

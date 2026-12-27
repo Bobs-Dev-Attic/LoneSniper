@@ -103,7 +103,8 @@ private:
 	void HoldRifle(float DeltaSeconds);
 	void HoldRifleInHands(bool bAiming, const FRotator& AimDirection, float DeltaSeconds);
 	FVector GetFiringPoint() const;
-	void Die(EHitZone Zone);
+	void Die(EHitZone Zone, const FVector& ShotDirection);
+	UAnimSequence* PickDeath(EHitZone Zone, const FVector& ShotDirection) const;
 	void UpdateDeath();
 	void GoLimp();
 	EHitZone FindHitZone(const FHitResult& Hit, const FVector& Direction) const;
