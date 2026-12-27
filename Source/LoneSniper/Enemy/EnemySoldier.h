@@ -103,7 +103,9 @@ private:
 	void HoldRifle(float DeltaSeconds);
 	void HoldRifleInHands(bool bAiming, const FRotator& AimDirection, float DeltaSeconds);
 	FVector GetFiringPoint() const;
-	void Die();
+	void Die(EHitZone Zone);
+	void UpdateDeath();
+	void GoLimp();
 	EHitZone FindHitZone(const FHitResult& Hit, const FVector& Direction) const;
 
 	UPROPERTY(VisibleAnywhere, Category = "Enemy")
@@ -138,6 +140,7 @@ private:
 	float SpeedScale = 1.f;
 	float CombatTimer = 0.f;
 	float FlashTimer = 0.f;
+	bool bLimp = false; // dead and simulated
 	float AimBlend = 0.f; // 0 carrying the rifle, 1 at the shoulder
 	FRotator LastAim = FRotator::ZeroRotator;
 	FName HeadBone;

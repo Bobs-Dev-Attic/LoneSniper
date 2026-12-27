@@ -231,8 +231,7 @@ float ASniperCharacter::TakeDamage(float Damage, const FDamageEvent& Event, ACon
 		if (Data && Data->Mesh->GetPhysicsAsset())
 		{
 			RiflePivot->AttachToComponent(GetMesh(), FAttachmentTransformRules::KeepWorldTransform, HandBones[1]);
-			GetMesh()->SetCollisionProfileName(TEXT("Ragdoll"));
-			GetMesh()->SetSimulatePhysics(true);
+			UEnemyAnimInstance::StartRagdoll(*GetMesh());
 		}
 		GetWorldTimerManager().SetTimer(RestartTimer, this, &ASniperCharacter::RestartAfterDeath, RestartDelay, false);
 	}

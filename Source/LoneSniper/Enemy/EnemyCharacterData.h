@@ -39,6 +39,10 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Enemy")
 	TObjectPtr<UAnimSequence> Aim;
 
+	/** One is picked at random when a body shot kills. Without any, the enemy goes limp at once. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Enemy")
+	TArray<TObjectPtr<UAnimSequence>> Deaths;
+
 	/** Bone that holds the rifle. Found automatically for the mannequin and Mixamo when empty. */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Enemy")
 	FName HandBone;

@@ -40,6 +40,10 @@ def pick(names):
     return result
 
 
+def pick_deaths(names):
+    return sorted(n for n in names if re.search(r"death|dying", n.lower()))
+
+
 def import_fbx(character, clips):
     """Imports into /Game/Mixamo/<file name>, which git ignores, and makes it the enemy."""
     import setup_player
@@ -95,5 +99,8 @@ def run(folder, mesh_name=None):
             setup_player.match_speed(clips[name].get_asset(), data.get_editor_property(f"{role}_speed"), (0, 1))
         data.set_editor_property(role, clips[name].get_asset() if name else None)
         (unreal.log if name else unreal.log_warning)(f"setup_enemy: {role} = {name or 'NOT FOUND'}")
+    deaths = pick_deaths(clips)
+    data.set_editor_property("deaths", [clips[name].get_asset() for name in deaths])
+    unreal.log(f"setup_enemy: deaths = {', '.join(deaths) or 'none'}")
     unreal.EditorAssetLibrary.save_loaded_asset(data)
     unreal.log(f"setup_enemy: saved {path}. Press Play to see it.")

@@ -211,11 +211,12 @@ void AEnemySoldier::SetState(EEnemyState NewState, float Seconds)
 void AEnemySoldier::Tick(float DeltaSeconds)
 {
 	Super::Tick(DeltaSeconds);
+	StateTimer -= DeltaSeconds;
 	if (State == EEnemyState::Dead)
 	{
+		UpdateDeath();
 		return;
 	}
-	StateTimer -= DeltaSeconds;
 	CombatTimer -= DeltaSeconds;
 
 	switch (State)
@@ -524,15 +525,20 @@ float AEnemySoldier::TakeDamage(float Damage, const FDamageEvent& Event, AContro
 	float Applied = 0.f;
 	if (State != EEnemyState::Dead)
 	{
-		Applied = Damage * DamageScale(FindHitZone(Hit, Direction));
+		const EHitZone Zone = FindHitZone(Hit, Direction);
+		Applied = Damage * DamageScale(Zone);
 		Health -= Applied;
 		SpeedScale = 0.6f; // wounded
 		if (Health <= 0.f)
 		{
-			Die();
+			Die(Zone);
 		}
 	}
-	if (State == EEnemyState::Dead)
+	else
+	{
+		GoLimp(); // hit again while falling
+	}
+	if (bLimp)
 	{
 		UPrimitiveComponent* Body = Data ? static_cast<UPrimitiveComponent*>(GetMesh()) : DummyBody.Get();
 		Body->AddImpulseAtLocation(Direction * HitImpulse, Hit.ImpactPoint, Data ? Hit.BoneName : NAME_None);
@@ -540,8 +546,9 @@ float AEnemySoldier::TakeDamage(float Damage, const FDamageEvent& Event, AContro
 	return Applied;
 }
 
-void AEnemySoldier::Die()
+void AEnemySoldier::Die(EHitZone Zone)
 {
+	const bool bRunning = GetVelocity().SizeSquared2D() > FMath::Square(200.0);
 	SetState(EEnemyState::Dead);
 	FlashMesh->SetVisibility(false);
 	FlashLight->SetVisibility(false);
@@ -549,13 +556,62 @@ void AEnemySoldier::Die()
 	GetCharacterMovement()->StopMovementImmediately();
 	GetCapsuleComponent()->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 
-	if (!Data)
+	UAnimSequence* Clip = Data && !Data->Deaths.IsEmpty() ? Data->Deaths[FMath::RandHelper(Data->Deaths.Num())].Get() : nullptr;
+	if (Clip && Animation && Zone != EHitZone::Head && !bRunning)
+	{
+		Animation->SetAdjustment(FPoseAdjustment());
+		Animation->PlayOnce(Clip);
+		StateTimer = Clip->GetPlayLength() * 0.75f; // the rest is lying still
+	}
+	else
+	{
+		GoLimp();
+	}
+}
+
+void AEnemySoldier::UpdateDeath()
+{
+	if (bLimp)
+	{
+		return;
+	}
+	// The clip knows nothing about walls: let physics take over before the body enters one.
+	bool bGoLimp = StateTimer <= 0.f;
+	const FVector Centre = GetActorLocation();
+	FCollisionQueryParams Params(SCENE_QUERY_STAT(EnemyDeath), false, this);
+	FCollisionObjectQueryParams World(ECC_WorldStatic);
+	World.AddObjectTypesToQuery(ECC_WorldDynamic);
+	for (const FName Bone : {HeadBone, LeftHandBone, RightHandBone})
+	{
+		// Level with the bone, but clear of the ground.
+		const FVector Reach = GetMesh()->GetSocketLocation(Bone) - Centre;
+		const FVector Start = Centre + FVector(0.0, 0.0, FMath::Max(Reach.Z, -60.0));
+		const FVector End = Start + Reach.GetSafeNormal2D() * (Reach.Size2D() + 30.0);
+		bGoLimp |= GetWorld()->LineTraceTestByObjectType(Start, End, World, Params);
+	}
+	if (bGoLimp)
+	{
+		GoLimp();
+	}
+}
+
+void AEnemySoldier::GoLimp()
+{
+	if (bLimp)
+	{
+		return;
+	}
+	bLimp = true;
+	if (Data)
+	{
+		UEnemyAnimInstance::StartRagdoll(*GetMesh());
+	}
+	else
 	{
 		DummyHead->AttachToComponent(DummyBody, FAttachmentTransformRules::KeepWorldTransform);
 		Rifle->AttachToComponent(DummyBody, FAttachmentTransformRules::KeepWorldTransform);
+		DummyBody->SetCollisionProfileName(TEXT("Ragdoll"));
+		DummyBody->SetSimulatePhysics(true);
+		DummyBody->WakeAllRigidBodies();
 	}
-	UPrimitiveComponent* Body = Data ? static_cast<UPrimitiveComponent*>(GetMesh()) : DummyBody.Get();
-	Body->SetCollisionProfileName(TEXT("Ragdoll"));
-	Body->SetSimulatePhysics(true);
-	Body->WakeAllRigidBodies();
 }

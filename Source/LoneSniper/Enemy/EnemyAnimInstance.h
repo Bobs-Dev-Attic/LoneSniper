@@ -6,6 +6,7 @@
 
 class UAnimSequence;
 class USkeletalMesh;
+class USkeletalMeshComponent;
 
 /** Moves a hand or foot; the two bones above it follow. In the mesh component's space. */
 struct FLimbGoal
@@ -43,8 +44,17 @@ public:
 	/** First bone whose name ends with either text: Mixamo (mixamorig:Head) or Unreal (head). */
 	static FName FindBone(const USkeletalMesh& Mesh, const TCHAR* Mixamo, const TCHAR* Unreal);
 
+	/**
+	 * Turns the mesh into a ragdoll. Joints already bent past their limits, as elbows and knees
+	 * are in rifle poses, get wider limits: they would snap back and throw the body metres away.
+	 */
+	static void StartRagdoll(USkeletalMeshComponent& Mesh);
+
 	/** Does nothing if the clip is already playing. */
 	void PlayLoop(UAnimSequence* Clip, float BlendSeconds = 0.25f);
+
+	/** Plays from the start and holds the last frame. */
+	void PlayOnce(UAnimSequence* Clip, float BlendSeconds = 0.15f);
 
 	/** StartFraction, 0..1, keeps several enemies from moving in unison. */
 	void SetStartFraction(float Fraction) { StartFraction = Fraction; }
@@ -70,4 +80,5 @@ private:
 	float Alpha = 1.f; // weight of Current
 	float BlendRate = 4.f;
 	float StartFraction = 0.f;
+	bool bLoop = true; // Current; Previous always loops
 };

@@ -3,7 +3,7 @@ import sys
 import unittest
 
 sys.path.insert(0, str(pathlib.Path(__file__).parents[2] / "Content" / "Python"))
-from setup_enemy import pick
+from setup_enemy import pick, pick_deaths
 
 
 class PickTest(unittest.TestCase):
@@ -26,6 +26,10 @@ class PickTest(unittest.TestCase):
             pick(["Rifle Idle", "Rifle Aiming Idle", "Walk With Rifle", "Rifle Run", "Idle Crouching", "Rifle Turn", "Firing Rifle"]),
             {"idle": "Rifle Idle", "walk": "Walk With Rifle", "run": "Rifle Run", "aim": "Rifle Aiming Idle",
              "cover": "Idle Crouching"})
+
+    def test_deaths(self):
+        self.assertEqual(pick_deaths(["Dying_2", "Rifle_Idle", "MM_Death_Front_01", "Dying_1"]),
+                         ["Dying_1", "Dying_2", "MM_Death_Front_01"])
 
     def test_nothing_found(self):
         self.assertEqual(pick([]), dict.fromkeys(("idle", "walk", "run", "aim", "cover")))

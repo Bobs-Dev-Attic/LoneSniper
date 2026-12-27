@@ -5,7 +5,10 @@
 #include "Animation/AnimSequence.h"
 #include "AnimationRuntime.h"
 #include "BonePose.h"
+#include "Components/SkeletalMeshComponent.h"
 #include "Engine/SkeletalMesh.h"
+#include "PhysicsEngine/BodyInstance.h"
+#include "PhysicsEngine/ConstraintInstance.h"
 #include "TwoBoneIK.h"
 
 /** Copy of the playback state that the animation worker thread can read safely. */
@@ -157,32 +160,83 @@ FName UEnemyAnimInstance::FindBone(const USkeletalMesh& Mesh, const TCHAR* Mixam
 	return NAME_None;
 }
 
+void UEnemyAnimInstance::StartRagdoll(USkeletalMeshComponent& Mesh)
+{
+	for (FConstraintInstance* Joint : Mesh.Constraints)
+	{
+		if (!Joint)
+		{
+			continue;
+		}
+		auto Widen = [](float Limit, float Current)
+		{
+			return FMath::Min(180.f, FMath::Max(Limit, FMath::Abs(FMath::RadiansToDegrees(Current)) + 10.f));
+		};
+		if (Joint->GetAngularSwing1Motion() != ACM_Free)
+		{
+			Joint->SetAngularSwing1Limit(ACM_Limited, Widen(Joint->GetAngularSwing1Limit(), Joint->GetCurrentSwing1()));
+		}
+		if (Joint->GetAngularSwing2Motion() != ACM_Free)
+		{
+			Joint->SetAngularSwing2Limit(ACM_Limited, Widen(Joint->GetAngularSwing2Limit(), Joint->GetCurrentSwing2()));
+		}
+		if (Joint->GetAngularTwistMotion() != ACM_Free)
+		{
+			Joint->SetAngularTwistLimit(ACM_Limited, Widen(Joint->GetAngularTwistLimit(), Joint->GetCurrentTwist()));
+		}
+	}
+	Mesh.SetCollisionProfileName(TEXT("Ragdoll"));
+	Mesh.SetSimulatePhysics(true);
+	for (FBodyInstance* Part : Mesh.Bodies)
+	{
+		if (Part)
+		{
+			Part->LinearDamping = 0.5f;
+			Part->AngularDamping = 8.f; // calms the limbs; some still jerk after a head shot
+			Part->UpdateDampingProperties();
+		}
+	}
+	Mesh.WakeAllRigidBodies();
+}
+
 void UEnemyAnimInstance::PlayLoop(UAnimSequence* Clip, float BlendSeconds)
 {
 	if (!Clip || Clip == Current)
 	{
 		return;
 	}
-	Previous = Current;
-	PreviousTime = CurrentTime;
+	if (!Previous || Alpha >= 0.5f) // else Previous is still most of what shows: blend from that
+	{
+		Previous = Current;
+		PreviousTime = CurrentTime;
+	}
 	Current = Clip;
 	CurrentTime = StartFraction * Clip->GetPlayLength();
+	bLoop = true;
 	Alpha = Previous ? 0.f : 1.f;
 	BlendRate = 1.f / FMath::Max(BlendSeconds, 0.01f);
+}
+
+void UEnemyAnimInstance::PlayOnce(UAnimSequence* Clip, float BlendSeconds)
+{
+	PlayLoop(Clip, BlendSeconds);
+	CurrentTime = 0.f;
+	bLoop = false;
 }
 
 void UEnemyAnimInstance::NativeUpdateAnimation(float DeltaSeconds)
 {
 	Super::NativeUpdateAnimation(DeltaSeconds);
-	auto Advance = [DeltaSeconds](const UAnimSequence* Clip, float& Time)
+	auto Advance = [DeltaSeconds](const UAnimSequence* Clip, float& Time, bool bLooping)
 	{
 		if (Clip && Clip->GetPlayLength() > 0.f)
 		{
-			Time = FMath::Fmod(Time + DeltaSeconds * FMath::Max(0.f, Clip->RateScale), Clip->GetPlayLength());
+			Time += DeltaSeconds * FMath::Max(0.f, Clip->RateScale);
+			Time = bLooping ? FMath::Fmod(Time, Clip->GetPlayLength()) : FMath::Min(Time, Clip->GetPlayLength());
 		}
 	};
-	Advance(Current, CurrentTime);
-	Advance(Previous, PreviousTime);
+	Advance(Current, CurrentTime, bLoop);
+	Advance(Previous, PreviousTime, true);
 	Alpha = FMath::Min(1.f, Alpha + DeltaSeconds * BlendRate);
 }
 
