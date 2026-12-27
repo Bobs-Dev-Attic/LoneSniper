@@ -37,6 +37,7 @@ Enter `ls.DrawBallistics 1` in the console (`~`) to see bullet paths.
 | `Source/LoneSniper/Range` | Test range and its game mode |
 | `Source/LoneSniper/Enemy` | Enemy behaviour, hit zones, animation blending and ragdoll |
 | `Content/Python` | Editor script that connects a character to the enemy |
+| `Audio` | List of the sounds the game needs, as prompts for a ComfyUI text-to-sound workflow |
 | `Tests` | Tests that run without Unreal |
 
 ## Fighting the enemies
