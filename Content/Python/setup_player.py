@@ -21,6 +21,8 @@ ROLES = {
     "right": [r"strafe.*right|right.*strafe", r"right"],
     "crouch_idle": [r"crouch.*idle|idle.*crouch", r"kneel.*idle|idle.*kneel"],
     "crouch_move": [r"crouch.*walk|walk.*crouch", r"crouch.*(run|move)"],
+    "crouch_backward": [r"crouch.*back|back.*crouch"],
+    "reload": [r"reload.*stand", r"reload"],
 }
 REJECT = r"start|stop|turn|pivot|jump|death|dying|reload|fire|firing|hit|pistol|tpose"
 
@@ -28,13 +30,14 @@ REJECT = r"start|stop|turn|pivot|jump|death|dying|reload|fire|firing|hit|pistol|
 def pick(names):
     """Maps each role to the best matching name, or None."""
     plain = {name: re.sub(r"[\s_\-]", "", name.lower()) for name in names}
-    usable = sorted((n for n in names if not re.search(REJECT, plain[n])), key=lambda n: (len(n), n))
+    ordered = sorted(names, key=lambda n: (len(n), n))
+    usable = [n for n in ordered if not re.search(REJECT, plain[n])]
     result = {}
     for role, patterns in ROLES.items():
         pool = [
-            n for n in usable
+            n for n in (ordered if role == "reload" else usable)
             if role.startswith("crouch") == bool(re.search(r"crouch|kneel", plain[n]))
-            and (role in ("backward", "left", "right") or not re.search(r"back|left|right|strafe", plain[n]))
+            and (role in ("backward", "left", "right", "crouch_backward") or not re.search(r"back|left|right|strafe", plain[n]))
         ]
         result[role] = next((n for p in patterns for n in pool if re.search(p, plain[n])), None)
     return result
@@ -74,7 +77,8 @@ def _assets(folder, kind):
 
 
 # Direction of travel in the mesh's space, where +Y is forwards and +X is left.
-TRAVEL = {"forward": (0, 1), "backward": (0, -1), "left": (1, 0), "right": (-1, 0), "crouch_move": (0, 1)}
+TRAVEL = {"forward": (0, 1), "backward": (0, -1), "left": (1, 0), "right": (-1, 0), "crouch_move": (0, 1),
+          "crouch_backward": (0, -1)}
 
 
 def _ground_speed(clip, travel):
@@ -161,7 +165,7 @@ def run(character, clips=None):
     player = unreal.get_default_object(unreal.SniperCharacter)
     movement = player.get_editor_property("character_movement")
     for role, clip in pick(list(found)).items():
-        if clip and "idle" not in role:
+        if clip and role in TRAVEL:
             if role == "backward":
                 speed = player.get_editor_property("backward_speed")
             elif role.startswith("crouch"):

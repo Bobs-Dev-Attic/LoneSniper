@@ -130,6 +130,10 @@ void ASniperCharacter::ApplyAppearance()
 	SpineBone = UEnemyAnimInstance::FindBone(*Data->Mesh, TEXT("Spine1"), TEXT("spine_03"));
 	HandBones[0] = UEnemyAnimInstance::FindBone(*Data->Mesh, TEXT("LeftHand"), TEXT("hand_l"));
 	HandBones[1] = UEnemyAnimInstance::FindBone(*Data->Mesh, TEXT("RightHand"), TEXT("hand_r"));
+	if (Data->Reload && !HandBones[0].IsNone() && !HandBones[1].IsNone())
+	{
+		RifleInHand = UEnemyAnimInstance::RifleInHand(*Data->Reload, HandBones[1], HandBones[0]);
+	}
 	FootBones[0] = UEnemyAnimInstance::FindBone(*Data->Mesh, TEXT("LeftFoot"), TEXT("foot_l"));
 	FootBones[1] = UEnemyAnimInstance::FindBone(*Data->Mesh, TEXT("RightFoot"), TEXT("foot_r"));
 }
@@ -156,8 +160,10 @@ void ASniperCharacter::UpdateBody(float DeltaSeconds)
 	double TargetDrop = 0.0;
 	if (bCrouching)
 	{
-		UAnimSequence* Crouched = bMoving && Data->CrouchMove ? Data->CrouchMove : Data->CrouchIdle;
-		TargetDrop = !Crouched ? 2.0 * Lowered : Crouched == Data->CrouchMove ? Data->CrouchMoveDrop : 0.0;
+		UAnimSequence* Walk = Velocity.X < -FMath::Abs(Velocity.Y) && Data->CrouchBackward ? Data->CrouchBackward : Data->CrouchMove;
+		const bool bWalking = bMoving && Walk;
+		UAnimSequence* Crouched = bWalking ? Walk : Data->CrouchIdle.Get();
+		TargetDrop = !Crouched ? 2.0 * Lowered : bWalking ? Data->CrouchMoveDrop : 0.0;
 		Clip = Crouched ? Crouched : Clip;
 	}
 	Animation->PlayLoop(Clip);
@@ -169,6 +175,20 @@ void ASniperCharacter::UpdateBody(float DeltaSeconds)
 	{
 		RiflePivot->SetWorldLocation(
 			Body->GetSocketLocation(HeadBone) + SightRotation.RotateVector(FVector(14.0, 3.0, 7.0)));
+	}
+
+	const FTransform Aimed = RiflePivot->GetComponentTransform();
+
+	// While reloading, the clip moves the arms and the rifle stays in the right hand.
+	const FVector Grips[] = {FVector(27.0, -2.0, -13.0), FVector(8.0, 1.0, -16.0)};
+	const float Reloading = HandBones[1].IsNone() ? 0.f : Animation->GetUpperBodyWeight();
+	if (Reloading > 0.f)
+	{
+		const FQuat Held = Body->GetSocketQuaternion(HandBones[1]) * RifleInHand;
+		const FTransform InHand(Held, Body->GetSocketLocation(HandBones[1]) - Held.RotateVector(Grips[1]));
+		FTransform Gun;
+		Gun.Blend(Aimed, InHand, Reloading);
+		RiflePivot->SetWorldLocationAndRotation(Gun.GetLocation(), Gun.GetRotation());
 	}
 
 	const FTransform& Space = Body->GetComponentTransform();
@@ -184,13 +204,11 @@ void ASniperCharacter::UpdateBody(float DeltaSeconds)
 	Pose.SpineRotation = FQuat(Direction(FVector::RightVector),
 		FMath::DegreesToRadians(-0.6 * FRotator::NormalizeAxis(SightRotation.Pitch)));
 
-	const FTransform& Gun = RiflePivot->GetComponentTransform();
-	const FVector Grips[] = {FVector(27.0, -2.0, -13.0), FVector(8.0, 1.0, -16.0)};
 	for (int32 Side = 0; Side < 2; ++Side)
 	{
 		const double Out = Side == 0 ? -1.0 : 1.0;
-		Pose.Limbs.Add({HandBones[Side], Space.InverseTransformPosition(Gun.TransformPosition(Grips[Side])),
-			Direction(FVector(0.0, 0.7 * Out, -1.0))});
+		Pose.Limbs.Add({HandBones[Side], Space.InverseTransformPosition(Aimed.TransformPosition(Grips[Side])),
+			Direction(FVector(0.0, 0.7 * Out, -1.0)), false, 1.f - Reloading});
 		if (HipDrop > 0.1f)
 		{
 			Pose.Limbs.Add({FootBones[Side], FVector::ZeroVector, Direction(FVector(1.0, 0.3 * Out, 0.0)), true});
@@ -587,6 +605,10 @@ void ASniperCharacter::Reload()
 	if (Rifle->IsReloading() && !bWasReloading)
 	{
 		PlaySound(TEXT("rifle_reload"));
+		if (Data && Animation && Data->Reload)
+		{
+			Animation->PlayUpperBody(Data->Reload, SpineBone, Rifle->ReloadSeconds);
+		}
 	}
 }
 

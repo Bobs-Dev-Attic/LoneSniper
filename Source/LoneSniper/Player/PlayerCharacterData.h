@@ -42,7 +42,15 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Player")
 	TObjectPtr<UAnimSequence> CrouchMove;
 
-	/** Lowers the hips during CrouchMove, cm, when that clip stands taller than the crouched player. */
+	/** CrouchMove is used when empty. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Player")
+	TObjectPtr<UAnimSequence> CrouchBackward;
+
+	/** Must begin with both hands on the rifle. Only the upper body is used, so it also plays while walking or crouching. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Player")
+	TObjectPtr<UAnimSequence> Reload;
+
+	/** Lowers the hips during CrouchMove and CrouchBackward, cm, when those clips stand taller than the crouched player. */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Player", meta = (ClampMin = "0"))
 	float CrouchMoveDrop = 20.f;
 

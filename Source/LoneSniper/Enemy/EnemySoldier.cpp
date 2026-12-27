@@ -142,6 +142,7 @@ void AEnemySoldier::BeginPlay()
 {
 	Super::BeginPlay();
 	Spread = FirstShotSpreadMils;
+	Rounds = MagazineSize;
 	if (!Ammo)
 	{
 		Ammo = NewObject<USniperAmmoData>(this);
@@ -197,6 +198,10 @@ void AEnemySoldier::ApplyAppearance()
 		: UEnemyAnimInstance::FindBone(*Data->Mesh, TEXT("RightHand"), TEXT("hand_r"));
 	LeftHandBone = UEnemyAnimInstance::FindBone(*Data->Mesh, TEXT("LeftHand"), TEXT("hand_l"));
 	HeadBone = UEnemyAnimInstance::FindBone(*Data->Mesh, TEXT("Head"), TEXT("head"));
+	if (Data->Reload && !RightHandBone.IsNone() && !LeftHandBone.IsNone())
+	{
+		RifleInHand = UEnemyAnimInstance::RifleInHand(*Data->Reload, RightHandBone, LeftHandBone);
+	}
 	if (!RightHandBone.IsNone())
 	{
 		Rifle->AttachToComponent(Body, FAttachmentTransformRules::SnapToTargetNotIncludingScale, RightHandBone);
@@ -250,6 +255,11 @@ void AEnemySoldier::Tick(float DeltaSeconds)
 		FaceThreat(DeltaSeconds);
 		if (StateTimer <= 0.f)
 		{
+			if (bReloading)
+			{
+				bReloading = false;
+				Rounds = MagazineSize;
+			}
 			if (CombatTimer > 0.f && Threat.IsValid())
 			{
 				StartShooting();
@@ -270,6 +280,7 @@ void AEnemySoldier::Tick(float DeltaSeconds)
 			{
 				Shoot();
 				--ShotsLeft;
+				--Rounds;
 				StateTimer = FMath::FRandRange(0.6f, 1.2f);
 			}
 			else
@@ -298,11 +309,21 @@ void AEnemySoldier::FaceThreat(float DeltaSeconds)
 void AEnemySoldier::Hide()
 {
 	SetState(EEnemyState::InCover, FMath::FRandRange(1.5f, 4.f));
+	if (Rounds <= 0 && Animation && Data->Reload)
+	{
+		bReloading = true;
+		Animation->PlayOnce(Data->Reload, 0.3f);
+		StateTimer = Data->Reload->GetPlayLength() / FMath::Max(0.1f, Data->Reload->RateScale);
+	}
 }
 
 void AEnemySoldier::StartShooting()
 {
 	ShotsLeft = FMath::RandRange(1, 3);
+	if (Data && Data->Reload)
+	{
+		ShotsLeft = FMath::Min(ShotsLeft, Rounds);
+	}
 	SetState(EEnemyState::Shooting, FMath::FRandRange(1.2f, 2.f)); // time to aim
 }
 
@@ -404,7 +425,9 @@ void AEnemySoldier::HoldRifleInHands(bool bAiming, const FRotator& AimDirection,
 	const USkeletalMeshComponent* Body = GetMesh();
 	const FVector Right = Body->GetSocketLocation(RightHandBone);
 	const FVector Left = Body->GetSocketLocation(LeftHandBone);
-	const FTransform Carried((Left - Right).ToOrientationQuat(), Right);
+	// While reloading, the left hand lets go of the rifle.
+	const FTransform Carried(bReloading ? Body->GetSocketQuaternion(RightHandBone) * RifleInHand
+		: (Left - Right).ToOrientationQuat(), Right);
 	const FTransform Aimed(LastAim, Body->GetSocketLocation(HeadBone) + LastAim.RotateVector(FVector(22.0, 4.0, -5.0)));
 	FTransform Gun;
 	Gun.Blend(Carried, Aimed, FMath::SmoothStep(0.f, 1.f, AimBlend));
@@ -454,6 +477,10 @@ void AEnemySoldier::Animate()
 	if (!Animation)
 	{
 		return;
+	}
+	if (bReloading)
+	{
+		return; // started in Hide()
 	}
 	UAnimSequence* Clip = Data->Idle;
 	if (GetVelocity().SizeSquared2D() > 400.0)
@@ -608,13 +635,18 @@ UAnimSequence* AEnemySoldier::PickDeath(EHitZone Zone, const FVector& ShotDirect
 	{
 		return nullptr; // the clips start from standing or crouching still
 	}
-	const bool bCrouching = State == EEnemyState::InCover;
+	const bool bFromBehind = (ShotDirection | GetActorForwardVector()) > 0.0;
 	if (Zone == EHitZone::Head)
 	{
-		const bool bFromBehind = (ShotDirection | GetActorForwardVector()) > 0.0;
-		return bCrouching == bFromBehind ? nullptr : bCrouching ? Data->HeadshotCrouching.Get() : Data->HeadshotBack.Get();
+		if (State == EEnemyState::InCover) // crouching
+		{
+			return bFromBehind ? nullptr : Data->HeadshotCrouching.Get();
+		}
+		return bFromBehind ? Data->HeadshotBack.Get() : Data->HeadshotFront.Get();
 	}
-	return Data->Deaths.IsEmpty() ? nullptr : Data->Deaths[FMath::RandHelper(Data->Deaths.Num())].Get();
+	const TArray<TObjectPtr<UAnimSequence>>& Clips =
+		bFromBehind && !Data->DeathsFromBehind.IsEmpty() ? Data->DeathsFromBehind : Data->Deaths;
+	return Clips.IsEmpty() ? nullptr : Clips[FMath::RandHelper(Clips.Num())].Get();
 }
 
 void AEnemySoldier::Die(EHitZone Zone, const FVector& ShotDirection)
@@ -636,6 +668,7 @@ void AEnemySoldier::Die(EHitZone Zone, const FVector& ShotDirection)
 void AEnemySoldier::StopActing()
 {
 	SetState(EEnemyState::Dead);
+	bReloading = false;
 	FlashMesh->SetVisibility(false);
 	FlashLight->SetVisibility(false);
 	GetCharacterMovement()->DisableMovement();

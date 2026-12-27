@@ -53,11 +53,20 @@ public:
 	/** Throws a ragdoll away from a blast, tumbling as one piece so the joints are not strained. Strength is 0..1. */
 	static void ThrowRagdoll(USkeletalMeshComponent& Mesh, const FVector& Blast, float Strength);
 
+	/** How the rifle is turned relative to the right hand at the start of a clip that begins with both hands on it. */
+	static FQuat RifleInHand(const UAnimSequence& Clip, FName RightHand, FName LeftHand);
+
 	/** Does nothing if the clip is already playing. */
 	void PlayLoop(UAnimSequence* Clip, float BlendSeconds = 0.25f);
 
 	/** Plays from the start and holds the last frame. */
 	void PlayOnce(UAnimSequence* Clip, float BlendSeconds = 0.15f);
+
+	/** Plays once, in Seconds, on Bone and everything above it, while the rest of the body carries on with its clip. */
+	void PlayUpperBody(UAnimSequence* Clip, FName Bone, float Seconds);
+
+	/** 0 when no upper body clip is playing; ramps at its start and end. */
+	float GetUpperBodyWeight() const;
 
 	/** StartFraction, 0..1, keeps several enemies from moving in unison. */
 	void SetStartFraction(float Fraction) { StartFraction = Fraction; }
@@ -76,6 +85,13 @@ private:
 
 	UPROPERTY(Transient)
 	TObjectPtr<UAnimSequence> Previous;
+
+	UPROPERTY(Transient)
+	TObjectPtr<UAnimSequence> Upper;
+
+	FName UpperBone;
+	float UpperTime = 0.f; // seconds since it started, out of UpperSeconds
+	float UpperSeconds = 0.f;
 
 	FPoseAdjustment Adjustment;
 	float CurrentTime = 0.f;

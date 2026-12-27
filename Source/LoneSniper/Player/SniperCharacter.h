@@ -153,6 +153,7 @@ private:
 	FName HandBones[2]; // left, right
 	FName FootBones[2];
 	float HipDrop = 0.f;
+	FQuat RifleInHand = FQuat::Identity; // while reloading
 
 	UPROPERTY(Transient)
 	TArray<TObjectPtr<UStaticMeshComponent>> BodyParts;

@@ -60,7 +60,9 @@ Enemies are simple dummies until `/Game/Enemies/DA_Enemy` exists. To create it:
    Import the character into `/Game/Mixamo/<name>`, then the clips, choosing the character's skeleton.
    Or let the script import both from disk: `import setup_enemy; setup_enemy.import_fbx("C:/path/Character.fbx", "C:/path/clips")`.
    Name the clips after what they show, such as `Rifle Idle`, `Rifle Walk`, `Rifle Run`, `Rifle Aiming Idle` and `Idle Crouching`.
-   Any clips with `Dying` or `Death` in the name are used for body shots; `Death From Back Headshot` and `Death Crouching Headshot Front` for head shots.
+   Any clips with `Dying` or `Death` in the name are used for body shots, those with `Back` only for shots from behind.
+   `Death From Front Headshot`, `Death From Back Headshot` and `Death Crouching Headshot Front` are for head shots.
+   `Reloading Crouching` is played in cover when the magazine is empty.
 2. Window > **Output Log**, switch the command box to **Python**, and enter one of:
 
    ```
@@ -84,7 +86,7 @@ import setup_player; setup_player.run("C:/path/Character.fbx", "C:/path/clips")
 
 The clips are optional: the code puts the hands on the rifle, leans the back and bends the knees. Name them
 `Rifle Aiming Idle`, `Rifle Run`, `Rifle Walk Back`, `Rifle Strafe Left`, `Rifle Strafe Right`,
-`Idle Crouching` and `Crouch Walk`. Run the same line again after adding more.
+`Idle Crouching`, `Crouch Walk`, `Crouch Backward Walk` and `Reloading Standing`. Run the same line again after adding more.
 
 ## Terrain
 

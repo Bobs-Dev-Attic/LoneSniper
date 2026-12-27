@@ -3,6 +3,7 @@
 #include "Animation/AnimationPoseData.h"
 #include "Animation/AnimInstanceProxy.h"
 #include "Animation/AnimSequence.h"
+#include "Animation/Skeleton.h"
 #include "AnimationRuntime.h"
 #include "BonePose.h"
 #include "Components/SkeletalMeshComponent.h"
@@ -29,11 +30,19 @@ struct FEnemyAnimProxy : public FAnimInstanceProxy
 		PreviousTime = Enemy->PreviousTime;
 		Alpha = Enemy->Alpha;
 		Adjustment = Enemy->Adjustment;
+		UpperWeight = Enemy->GetUpperBodyWeight();
+		Upper = UpperWeight > 0.f ? Enemy->Upper.Get() : nullptr;
+		UpperBone = Enemy->UpperBone;
+		UpperClipTime = Upper ? Enemy->UpperTime / Enemy->UpperSeconds * Upper->GetPlayLength() : 0.f;
 	}
 
 	virtual bool Evaluate(FPoseContext& Output) override
 	{
 		const bool bHasClip = EvaluateClips(Output);
+		if (bHasClip && Upper)
+		{
+			AddUpperBody(Output);
+		}
 		if (Adjustment.Limbs.IsEmpty())
 		{
 			return bHasClip;
@@ -67,6 +76,44 @@ private:
 		FAnimationPoseData OutputData(Output);
 		FAnimationRuntime::BlendTwoPosesTogether(FromData, ToData, 1.f - Alpha, OutputData);
 		return true;
+	}
+
+	void AddUpperBody(FPoseContext& Output) const
+	{
+		FPoseContext Over(Output);
+		Sample(*Upper, UpperClipTime, Over);
+		const FBoneContainer& Bones = Output.Pose.GetBoneContainer();
+		const int32 MeshIndex = Bones.GetPoseBoneIndexForBoneName(UpperBone);
+		const FCompactPoseBoneIndex Root = MeshIndex == INDEX_NONE ? FCompactPoseBoneIndex(INDEX_NONE)
+			: Bones.MakeCompactPoseIndex(FMeshPoseBoneIndex(MeshIndex));
+		if (!Root.IsValid())
+		{
+			return;
+		}
+		// The clips turn the hips differently, so match the direction the chest faces, not its angle to the hips.
+		FQuat Below = FQuat::Identity;
+		FQuat BelowOver = FQuat::Identity;
+		for (FCompactPoseBoneIndex Bone = Bones.GetParentBoneIndex(Root); Bone.IsValid(); Bone = Bones.GetParentBoneIndex(Bone))
+		{
+			Below = Output.Pose[Bone].GetRotation() * Below;
+			BelowOver = Over.Pose[Bone].GetRotation() * BelowOver;
+		}
+		TBitArray<> Above(false, Output.Pose.GetNumBones());
+		for (const FCompactPoseBoneIndex Bone : Output.Pose.ForEachBoneIndex()) // parents come first
+		{
+			const FCompactPoseBoneIndex Parent = Bones.GetParentBoneIndex(Bone);
+			if (Bone != Root && !(Parent.IsValid() && Above[Parent.GetInt()]))
+			{
+				continue;
+			}
+			Above[Bone.GetInt()] = true;
+			FQuat Rotation = Over.Pose[Bone].GetRotation();
+			if (Bone == Root)
+			{
+				Rotation = Below.Inverse() * BelowOver * Rotation;
+			}
+			Output.Pose[Bone].SetRotation(FQuat::Slerp(Output.Pose[Bone].GetRotation(), Rotation, UpperWeight).GetNormalized());
+		}
 	}
 
 	void Adjust(FCompactPose& Pose) const
@@ -141,6 +188,10 @@ private:
 	FPoseAdjustment Adjustment;
 	const UAnimSequence* Current = nullptr;
 	const UAnimSequence* Previous = nullptr;
+	const UAnimSequence* Upper = nullptr;
+	FName UpperBone;
+	float UpperWeight = 0.f;
+	float UpperClipTime = 0.f;
 	float CurrentTime = 0.f;
 	float PreviousTime = 0.f;
 	float Alpha = 1.f;
@@ -219,6 +270,25 @@ void UEnemyAnimInstance::ThrowRagdoll(USkeletalMeshComponent& Mesh, const FVecto
 	}
 }
 
+FQuat UEnemyAnimInstance::RifleInHand(const UAnimSequence& Clip, FName RightHand, FName LeftHand)
+{
+	const FReferenceSkeleton& Skeleton = Clip.GetSkeleton()->GetReferenceSkeleton();
+	auto AtStart = [&](FName Name)
+	{
+		FTransform Pose = FTransform::Identity;
+		for (int32 Bone = Skeleton.FindBoneIndex(Name); Bone != INDEX_NONE; Bone = Skeleton.GetParentIndex(Bone))
+		{
+			FTransform Local = Skeleton.GetRefBonePose()[Bone];
+			Clip.GetBoneTransform(Local, FSkeletonPoseBoneIndex(Bone), FAnimExtractContext(0.0), false);
+			Pose = Pose * Local;
+		}
+		return Pose;
+	};
+	const FTransform Right = AtStart(RightHand);
+	const FVector Along = AtStart(LeftHand).GetLocation() - Right.GetLocation();
+	return Right.GetRotation().Inverse() * Along.ToOrientationQuat();
+}
+
 void UEnemyAnimInstance::PlayLoop(UAnimSequence* Clip, float BlendSeconds)
 {
 	if (!Clip || Clip == Current)
@@ -242,6 +312,21 @@ void UEnemyAnimInstance::PlayOnce(UAnimSequence* Clip, float BlendSeconds)
 	PlayLoop(Clip, BlendSeconds);
 	CurrentTime = 0.f;
 	bLoop = false;
+	Upper = nullptr;
+}
+
+void UEnemyAnimInstance::PlayUpperBody(UAnimSequence* Clip, FName Bone, float Seconds)
+{
+	Upper = Clip;
+	UpperBone = Bone;
+	UpperTime = 0.f;
+	UpperSeconds = Seconds;
+}
+
+float UEnemyAnimInstance::GetUpperBodyWeight() const
+{
+	constexpr float Blend = 0.25f; // seconds
+	return Upper ? FMath::SmoothStep(0.f, 1.f, FMath::Min(UpperTime, UpperSeconds - UpperTime) / Blend) : 0.f;
 }
 
 void UEnemyAnimInstance::NativeUpdateAnimation(float DeltaSeconds)
@@ -258,6 +343,11 @@ void UEnemyAnimInstance::NativeUpdateAnimation(float DeltaSeconds)
 	Advance(Current, CurrentTime, bLoop);
 	Advance(Previous, PreviousTime, true);
 	Alpha = FMath::Min(1.f, Alpha + DeltaSeconds * BlendRate);
+	UpperTime += DeltaSeconds;
+	if (UpperTime >= UpperSeconds)
+	{
+		Upper = nullptr;
+	}
 }
 
 FAnimInstanceProxy* UEnemyAnimInstance::CreateAnimInstanceProxy()

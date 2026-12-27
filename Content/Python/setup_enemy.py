@@ -41,13 +41,21 @@ def pick(names):
 
 
 def pick_deaths(names):
-    """Returns the body-shot clips, and the two head-shot clips by role (or None)."""
+    """Returns the body-shot clips, those for shots from behind, and the head-shot clips by role (or None)."""
     deaths = sorted(n for n in names if re.search(r"death|dying", n.lower()))
     heads = [n for n in deaths if re.search(r"head", n.lower())]
-    return [n for n in deaths if n not in heads], {
+    body = [n for n in deaths if n not in heads]
+    behind = [n for n in body if "back" in n.lower()]
+    return [n for n in body if n not in behind], behind, {
+        "headshot_front": next((n for n in heads if "front" in n.lower() and "crouch" not in n.lower()), None),
         "headshot_back": next((n for n in heads if "back" in n.lower() and "crouch" not in n.lower()), None),
         "headshot_crouching": next((n for n in heads if "crouch" in n.lower() and "back" not in n.lower()), None),
     }
+
+
+def pick_reload(names):
+    """The enemy reloads crouched behind a wall, so other reload clips do not fit."""
+    return next((n for n in sorted(names) if re.search(r"reload", n.lower()) and re.search(r"crouch|kneel", n.lower())), None)
 
 
 def import_fbx(character, clips):
@@ -105,7 +113,12 @@ def run(folder, mesh_name=None):
             setup_player.match_speed(clips[name].get_asset(), data.get_editor_property(f"{role}_speed"), (0, 1))
         data.set_editor_property(role, clips[name].get_asset() if name else None)
         (unreal.log if name else unreal.log_warning)(f"setup_enemy: {role} = {name or 'NOT FOUND'}")
-    deaths, headshots = pick_deaths(clips)
+    reload = pick_reload(clips)
+    data.set_editor_property("reload", clips[reload].get_asset() if reload else None)
+    unreal.log(f"setup_enemy: reload = {reload or 'none'}")
+    deaths, behind, headshots = pick_deaths(clips)
+    data.set_editor_property("deaths_from_behind", [clips[name].get_asset() for name in behind])
+    unreal.log(f"setup_enemy: deaths from behind = {', '.join(behind) or 'none'}")
     data.set_editor_property("deaths", [clips[name].get_asset() for name in deaths])
     unreal.log(f"setup_enemy: deaths = {', '.join(deaths) or 'none'}")
     for role, name in headshots.items():

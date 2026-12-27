@@ -83,6 +83,10 @@ protected:
 	UPROPERTY(EditAnywhere, Category = "Enemy|Shooting")
 	double SpreadPerShot = 0.85;
 
+	/** Shots before reloading in cover, if there is a clip for it. */
+	UPROPERTY(EditAnywhere, Category = "Enemy|Shooting", meta = (ClampMin = "1"))
+	int32 MagazineSize = 10;
+
 	/** Push on the ragdoll, kg cm/s. A real bullet gives under 1000; more reads better. */
 	UPROPERTY(EditAnywhere, Category = "Enemy")
 	float HitImpulse = 3000.f;
@@ -152,5 +156,8 @@ private:
 	FName RightHandBone;
 	double Spread = 0.0; // milliradians
 	int32 PatrolIndex = 0;
-	int32 ShotsLeft = 0;
+	int32 ShotsLeft = 0; // before hiding again
+	int32 Rounds = 0;
+	bool bReloading = false;
+	FQuat RifleInHand = FQuat::Identity; // while reloading
 };

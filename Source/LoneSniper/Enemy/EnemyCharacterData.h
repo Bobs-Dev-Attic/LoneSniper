@@ -39,9 +39,21 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Enemy")
 	TObjectPtr<UAnimSequence> Aim;
 
+	/** Played in cover when the magazine is empty. When empty the enemy never runs out. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Enemy")
+	TObjectPtr<UAnimSequence> Reload;
+
 	/** One is picked at random when a body shot kills. Without any, the enemy goes limp at once. */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Enemy")
 	TArray<TObjectPtr<UAnimSequence>> Deaths;
+
+	/** Used instead of Deaths when shot from behind. When empty, Deaths are used. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Enemy")
+	TArray<TObjectPtr<UAnimSequence>> DeathsFromBehind;
+
+	/** Head shot from the front while standing. When empty the enemy goes limp at once. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Enemy")
+	TObjectPtr<UAnimSequence> HeadshotFront;
 
 	/** Head shot from behind while standing. When empty the enemy goes limp at once. */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Enemy")
