@@ -5,7 +5,7 @@ Realistic single-player sniper game for PC. Unreal Engine 5, C++.
 ## Setup (Windows)
 
 1. Install Visual Studio 2026 (or 2022, version 17.14 or newer) with the **Game development with C++** workload, and Git LFS (`git lfs install`).
-2. Clone the repository. If your engine is not 5.9, right-click `LoneSniper.uproject` > **Switch Unreal Engine version**.
+2. Clone the repository. If your engine is not 5.8, right-click `LoneSniper.uproject` > **Switch Unreal Engine version**.
 3. Right-click `LoneSniper.uproject` > **Generate Visual Studio project files**.
 4. Open the solution, select **Development Editor / Win64**, and build.
 5. Open the project and press **Play**. The test range is spawned from C++, so the editor viewport is empty until then.
@@ -16,7 +16,7 @@ Realistic single-player sniper game for PC. Unreal Engine 5, C++.
 |---|---|
 | WASD, mouse | Move, look |
 | Left mouse | Fire |
-| Right mouse (hold) | Scope |
+| Right mouse (hold) | Look through the scope (first person); release for third person |
 | Mouse wheel | Magnification, 5-25x |
 | Left Shift (hold) | Hold breath |
 | C | Crouch |
@@ -33,7 +33,7 @@ Enter `ls.DrawBallistics 1` in the console (`~`) to see bullet paths.
 |---|---|
 | `Source/LoneSniper/Ballistics` | `BallisticsCore.h` is the maths, free of Unreal; the subsystem flies the bullets |
 | `Source/LoneSniper/Weapons` | Rifle: magazine, bolt, zero, turrets |
-| `Source/LoneSniper/Player` | Character, input, scope, placeholder HUD |
+| `Source/LoneSniper/Player` | Character, input, third-person and scope cameras, placeholder body and HUD |
 | `Source/LoneSniper/Range` | Test range and its game mode |
 | `Source/LoneSniper/Enemy` | Enemy behaviour, hit zones, animation blending and ragdoll |
 | `Content/Python` | Editor script that connects a character to the enemy |
@@ -65,6 +65,20 @@ Enemies are simple dummies until `/Game/Enemies/DA_Enemy` exists. To create it:
 `Content/Characters` and `Content/Mixamo` are ignored by git because this repository is public and those
 files may not be redistributed on their own.
 
+## Player character
+
+The player is a grey placeholder until `/Game/Player/DA_Player` exists. To use a Mixamo character, download it
+as FBX, download clips *without skin* and with **In Place** ticked into one folder, and enter this in the
+Output Log's **Python** box:
+
+```
+import setup_player; setup_player.run("C:/path/Character.fbx", "C:/path/clips")
+```
+
+The clips are optional: the code puts the hands on the rifle, leans the back and bends the knees. Name them
+`Rifle Aiming Idle`, `Rifle Run`, `Rifle Walk Back`, `Rifle Strafe Left`, `Rifle Strafe Right`,
+`Idle Crouching` and `Crouch Walk`. Run the same line again after adding more.
+
 ## Ballistics
 
 Modelled: gravity, G7 drag, wind, air density, zeroing, penetration and ricochet.
@@ -82,4 +96,4 @@ ctest --test-dir Tests/Ballistics/build --output-on-failure -C Debug
 New ammunition: create a **Data Asset** of type `SniperAmmoData`. Surfaces: create a **Physical Material**
 of type `BallisticPhysicalMaterial`.
 
-Test the clip picker with `python Tests/Editor/test_setup_enemy.py`.
+Test the clip pickers with `python Tests/Editor/test_setup_enemy.py` and `python Tests/Editor/test_setup_player.py`.

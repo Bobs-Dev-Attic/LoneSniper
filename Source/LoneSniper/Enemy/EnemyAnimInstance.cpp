@@ -4,6 +4,8 @@
 #include "Animation/AnimInstanceProxy.h"
 #include "Animation/AnimSequence.h"
 #include "AnimationRuntime.h"
+#include "BonePose.h"
+#include "TwoBoneIK.h"
 
 /** Copy of the playback state that the animation worker thread can read safely. */
 struct FEnemyAnimProxy : public FAnimInstanceProxy
@@ -22,9 +24,26 @@ struct FEnemyAnimProxy : public FAnimInstanceProxy
 		CurrentTime = Enemy->CurrentTime;
 		PreviousTime = Enemy->PreviousTime;
 		Alpha = Enemy->Alpha;
+		Adjustment = Enemy->Adjustment;
 	}
 
 	virtual bool Evaluate(FPoseContext& Output) override
+	{
+		const bool bHasClip = EvaluateClips(Output);
+		if (Adjustment.Limbs.IsEmpty())
+		{
+			return bHasClip;
+		}
+		if (!bHasClip)
+		{
+			Output.ResetToRefPose();
+		}
+		Adjust(Output.Pose);
+		return true;
+	}
+
+private:
+	bool EvaluateClips(FPoseContext& Output) const
 	{
 		if (!Current)
 		{
@@ -46,13 +65,75 @@ struct FEnemyAnimProxy : public FAnimInstanceProxy
 		return true;
 	}
 
-private:
+	void Adjust(FCompactPose& Pose) const
+	{
+		const FBoneContainer& Bones = Pose.GetBoneContainer();
+		auto Find = [&Bones](FName Name)
+		{
+			const int32 Index = Bones.GetPoseBoneIndexForBoneName(Name);
+			return Index == INDEX_NONE ? FCompactPoseBoneIndex(INDEX_NONE)
+									   : Bones.MakeCompactPoseIndex(FMeshPoseBoneIndex(Index));
+		};
+		FCSPose<FCompactPose> Space;
+		Space.InitPose(Pose);
+
+		TArray<FTransform, TInlineAllocator<4>> Ends; // before the hips move
+		for (const FLimbGoal& Limb : Adjustment.Limbs)
+		{
+			const FCompactPoseBoneIndex End = Find(Limb.End);
+			Ends.Add(End.IsValid() ? Space.GetComponentSpaceTransform(End) : FTransform::Identity);
+		}
+		const FCompactPoseBoneIndex Hips = Find(Adjustment.Hips);
+		if (Hips.IsValid())
+		{
+			FTransform Moved = Space.GetComponentSpaceTransform(Hips);
+			Moved.AddToTranslation(FVector(0.0, 0.0, -Adjustment.HipDrop));
+			const FBoneTransform Change(Hips, Moved);
+			Space.LocalBlendCSBoneTransforms(MakeArrayView(&Change, 1), 1.f);
+		}
+		const FCompactPoseBoneIndex Spine = Find(Adjustment.Spine);
+		if (Spine.IsValid())
+		{
+			FTransform Bent = Space.GetComponentSpaceTransform(Spine);
+			Bent.SetRotation(Adjustment.SpineRotation * Bent.GetRotation());
+			const FBoneTransform Change(Spine, Bent);
+			Space.LocalBlendCSBoneTransforms(MakeArrayView(&Change, 1), 1.f);
+		}
+		for (int32 Index = 0; Index < Adjustment.Limbs.Num(); ++Index)
+		{
+			SolveLimb(Space, Find(Adjustment.Limbs[Index].End), Adjustment.Limbs[Index], Ends[Index]);
+		}
+		FCSPose<FCompactPose>::ConvertComponentPosesToLocalPosesSafe(Space, Pose);
+	}
+
+	static void SolveLimb(FCSPose<FCompactPose>& Space, FCompactPoseBoneIndex End, const FLimbGoal& Limb, const FTransform& Before)
+	{
+		const FBoneContainer& Bones = Space.GetPose().GetBoneContainer();
+		const FCompactPoseBoneIndex Joint = End.IsValid() ? Bones.GetParentBoneIndex(End) : End;
+		const FCompactPoseBoneIndex Root = Joint.IsValid() ? Bones.GetParentBoneIndex(Joint) : Joint;
+		if (!Root.IsValid())
+		{
+			return;
+		}
+		FTransform RootPose = Space.GetComponentSpaceTransform(Root);
+		FTransform JointPose = Space.GetComponentSpaceTransform(Joint);
+		FTransform EndPose = Space.GetComponentSpaceTransform(End);
+		const FQuat Wrist = JointPose.GetRotation().Inverse() * EndPose.GetRotation();
+		const FVector Target = Limb.bKeepInPlace ? Before.GetLocation() : Limb.Target;
+		const FVector Pole = (RootPose.GetLocation() + Target) * 0.5 + Limb.Pole * 100.0;
+		AnimationCore::SolveTwoBoneIK(RootPose, JointPose, EndPose, Pole, Target, false, 1.0, 1.0);
+		EndPose.SetRotation(Limb.bKeepInPlace ? Before.GetRotation() : JointPose.GetRotation() * Wrist);
+		const FBoneTransform Changes[] = {{Root, RootPose}, {Joint, JointPose}, {End, EndPose}};
+		Space.LocalBlendCSBoneTransforms(MakeArrayView(Changes), 1.f);
+	}
+
 	static void Sample(const UAnimSequence& Clip, float Time, FPoseContext& Pose)
 	{
 		FAnimationPoseData Data(Pose);
 		Clip.GetAnimationPose(Data, FAnimExtractContext(static_cast<double>(Time), false, FDeltaTimeRecord(), true));
 	}
 
+	FPoseAdjustment Adjustment;
 	const UAnimSequence* Current = nullptr;
 	const UAnimSequence* Previous = nullptr;
 	float CurrentTime = 0.f;
@@ -81,7 +162,7 @@ void UEnemyAnimInstance::NativeUpdateAnimation(float DeltaSeconds)
 	{
 		if (Clip && Clip->GetPlayLength() > 0.f)
 		{
-			Time = FMath::Fmod(Time + DeltaSeconds, Clip->GetPlayLength());
+			Time = FMath::Fmod(Time + DeltaSeconds * FMath::Max(0.f, Clip->RateScale), Clip->GetPlayLength());
 		}
 	};
 	Advance(Current, CurrentTime);
