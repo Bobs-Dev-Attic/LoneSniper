@@ -6,6 +6,7 @@
 #include "Components/SkyAtmosphereComponent.h"
 #include "Components/SkyLightComponent.h"
 #include "Components/StaticMeshComponent.h"
+#include "Enemy/EnemySoldier.h"
 #include "Engine/DamageEvents.h"
 #include "Engine/StaticMesh.h"
 #include "Engine/World.h"
@@ -129,6 +130,30 @@ void AShootingRange::BeginPlay()
 	AddBlock(TEXT("WoodBoard"), FVector(50.0, 0.0, Ground + 1.0), FVector(0.1, 0.8, 0.8),
 		FLinearColor(0.35f, 0.18f, 0.06f), Wood);
 	AddBlock(TEXT("Steel_BehindBoard"), FVector(52.0, 0.0, Ground + 1.0), FVector(0.02, 1.2, 1.2), Steel, Armour);
+
+	// Each enemy walks between two points and has a concrete wall to hide behind.
+	UBallisticPhysicalMaterial* Concrete = MakeMaterial(650.0, 2300.0, 10.0);
+	struct FEnemy
+	{
+		double Distance, From, To, Wall;
+	};
+	for (const FEnemy& E : {FEnemy{150, -16, -8, -20}, FEnemy{320, 14, 26, 32}, FEnemy{450, -45, -28, -52}})
+	{
+		AddBlock(*FString::Printf(TEXT("Wall_%.0fm"), E.Distance), FVector(E.Distance, E.Wall, Ground + 0.6),
+			FVector(0.3, 2.5, 1.2), FLinearColor(0.35f, 0.35f, 0.33f), Concrete);
+
+		auto OnGround = [&](double Behind, double Side)
+		{
+			return GetActorLocation() + FVector(E.Distance + Behind, Side, Ground + 0.95) * 100.0;
+		};
+		FActorSpawnParameters Params;
+		Params.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
+		if (AEnemySoldier* Enemy = GetWorld()->SpawnActor<AEnemySoldier>(
+				OnGround(0.0, E.From), FRotator(0.0, 90.0, 0.0), Params))
+		{
+			Enemy->SetRoute({OnGround(0.0, E.To), OnGround(0.0, E.From)}, OnGround(1.2, E.Wall));
+		}
+	}
 
 	if (UBallisticsSubsystem* Subsystem = GetWorld()->GetSubsystem<UBallisticsSubsystem>())
 	{

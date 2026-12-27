@@ -1,0 +1,33 @@
+import pathlib
+import sys
+import unittest
+
+sys.path.insert(0, str(pathlib.Path(__file__).parents[2] / "Content" / "Python"))
+from setup_enemy import pick
+
+
+class PickTest(unittest.TestCase):
+    def test_mannequin_style_names(self):
+        self.assertEqual(
+            pick(["MM_Idle", "MF_Rifle_Idle", "MF_Rifle_Walk_Fwd", "MF_Rifle_Walk_Bwd", "MF_Rifle_Walk_Fwd_Start",
+                  "MF_Unarmed_Walk_Fwd", "MF_Rifle_Jog_Fwd", "MF_Rifle_Jog_Left", "MF_Rifle_Crouch_Idle",
+                  "MF_Rifle_Crouch_Walk_Fwd", "MF_Pistol_Idle", "MM_Rifle_Fire", "MM_Death_Front_01"]),
+            {"idle": "MF_Rifle_Idle", "walk": "MF_Rifle_Walk_Fwd", "run": "MF_Rifle_Jog_Fwd",
+             "cover": "MF_Rifle_Crouch_Idle"})
+
+    def test_unarmed_only(self):
+        self.assertEqual(
+            pick(["MM_Idle", "MF_Unarmed_Walk_Fwd", "MF_Unarmed_Jog_Fwd", "MM_Jump"]),
+            {"idle": "MM_Idle", "walk": "MF_Unarmed_Walk_Fwd", "run": "MF_Unarmed_Jog_Fwd", "cover": None})
+
+    def test_mixamo_style_names(self):
+        self.assertEqual(
+            pick(["Rifle Idle", "Walk With Rifle", "Rifle Run", "Idle Crouching", "Rifle Turn", "Firing Rifle"]),
+            {"idle": "Rifle Idle", "walk": "Walk With Rifle", "run": "Rifle Run", "cover": "Idle Crouching"})
+
+    def test_nothing_found(self):
+        self.assertEqual(pick([]), dict.fromkeys(("idle", "walk", "run", "cover")))
+
+
+if __name__ == "__main__":
+    unittest.main()

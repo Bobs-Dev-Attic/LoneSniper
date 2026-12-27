@@ -13,3 +13,8 @@ Saved/
 Tests/**/build/
 # Blender backups
 *.blend1
+__pycache__/
+# Third-party characters and animations: their licences do not allow sharing the
+# files in a public repository. Every developer adds them locally.
+/Content/Characters/
+/Content/Mixamo/

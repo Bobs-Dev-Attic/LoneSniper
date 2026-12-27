@@ -35,7 +35,28 @@ Enter `ls.DrawBallistics 1` in the console (`~`) to see bullet paths.
 | `Source/LoneSniper/Weapons` | Rifle: magazine, bolt, zero, turrets |
 | `Source/LoneSniper/Player` | Character, input, scope, placeholder HUD |
 | `Source/LoneSniper/Range` | Test range and its game mode |
-| `Tests/Ballistics` | Tests for the maths; Unreal is not needed |
+| `Source/LoneSniper/Enemy` | Enemy behaviour, hit zones, animation blending and ragdoll |
+| `Content/Python` | Editor script that connects a character to the enemy |
+| `Tests` | Tests that run without Unreal |
+
+## Enemy character
+
+Enemies are simple dummies until `/Game/Enemies/DA_Enemy` exists. To create it:
+
+1. **Mannequin:** Content Drawer > **Add** > **Add Feature or Content Pack** > **Third Person**.
+   **Mixamo:** download the character as FBX, and each clip as FBX *without skin* with **In Place** ticked.
+   Import the character into `/Game/Mixamo/<name>`, then the clips, choosing the character's skeleton.
+   Name the clips after what they show, such as `Rifle Idle`, `Rifle Walk`, `Rifle Run` and `Idle Crouching`.
+2. Window > **Output Log**, switch the command box to **Python**, and enter one of:
+
+   ```
+   import setup_enemy; setup_enemy.run("/Game/Characters/Mannequins")
+   import setup_enemy; setup_enemy.run("/Game/Mixamo/<name>")
+   ```
+3. The log lists the clips it chose. Open `DA_Enemy` to change them, or the speeds if the feet slide.
+
+`Content/Characters` and `Content/Mixamo` are ignored by git because this repository is public and those
+files may not be redistributed on their own.
 
 ## Ballistics
 
@@ -53,3 +74,5 @@ ctest --test-dir Tests/Ballistics/build --output-on-failure -C Debug
 
 New ammunition: create a **Data Asset** of type `SniperAmmoData`. Surfaces: create a **Physical Material**
 of type `BallisticPhysicalMaterial`.
+
+Test the clip picker with `python Tests/Editor/test_setup_enemy.py`.
