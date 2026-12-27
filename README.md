@@ -4,7 +4,7 @@ Realistic single-player sniper game for PC. Unreal Engine 5, C++.
 
 ## Setup (Windows)
 
-1. Install Visual Studio 2022 with the **Game development with C++** workload, and Git LFS (`git lfs install`).
+1. Install Visual Studio 2026 (or 2022, version 17.14 or newer) with the **Game development with C++** workload, and Git LFS (`git lfs install`).
 2. Clone the repository. If your engine is not 5.9, right-click `LoneSniper.uproject` > **Switch Unreal Engine version**.
 3. Right-click `LoneSniper.uproject` > **Generate Visual Studio project files**.
 4. Open the solution, select **Development Editor / Win64**, and build.
