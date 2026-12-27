@@ -140,11 +140,15 @@ def import_character(character, clips=None):
 
 
 def run(character, clips=None):
+    folder = import_character(character, clips)
+    if folder:
+        use(folder)
+
+
+def use(folder):
+    """Makes the character in a content folder the player, with the clips found there."""
     import unreal
 
-    folder = import_character(character, clips)
-    if not folder:
-        return
     mesh = _assets(folder, unreal.SkeletalMesh)[0]
     skeleton = mesh.get_editor_property("skeleton")
 

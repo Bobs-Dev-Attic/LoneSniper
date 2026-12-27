@@ -88,6 +88,19 @@ The clips are optional: the code puts the hands on the rifle, leans the back and
 `Rifle Aiming Idle`, `Rifle Run`, `Rifle Walk Back`, `Rifle Strafe Left`, `Rifle Strafe Right`,
 `Idle Crouching`, `Crouch Walk`, `Crouch Backward Walk` and `Reloading Standing`. Run the same line again after adding more.
 
+### A generated character
+
+A character made with ComfyUI can be the player if it is an FBX with a skeleton that uses Unreal's bone names
+(`pelvis`, `spine_01`, `upperarm_l` ...). Keep its `_BaseColor`, `_Normal` and `_ORM` pictures beside it, and enter:
+
+```
+import setup_generated; setup_generated.run("C:/path/SK_Character_00001_.fbx", "GreenSoldier")
+```
+
+It gets copies of the clips of the Mixamo character in `/Game/Mixamo/Ch15`, fitted to its own body, and goes
+into `Content/Characters`, which git ignores. Run the line again after adding clips to the Mixamo character.
+To switch back: `import setup_player; setup_player.use("/Game/Mixamo/Ch15")`.
+
 ## Terrain
 
 `Content/Maps/Range` holds a 2 x 2 km Unreal Landscape. Reshape it with **Landscape** mode (Shift+2) > **Sculpt**.
