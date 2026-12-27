@@ -43,6 +43,7 @@ void ASniperHUD::DrawHUD()
 	{
 		DrawRect(FLinearColor::White, Canvas->ClipX * 0.5f - 1.f, Canvas->ClipY * 0.5f - 1.f, 3.f, 3.f);
 	}
+	DrawDamage(*Sniper);
 	DrawReadout(*Sniper);
 }
 
@@ -89,6 +90,34 @@ void ASniperHUD::DrawScope(const ASniperCharacter& Sniper)
 	}
 }
 
+void ASniperHUD::DrawDamage(const ASniperCharacter& Sniper)
+{
+	const float CentreX = Canvas->ClipX * 0.5f;
+	const float CentreY = Canvas->ClipY * 0.5f;
+	if (Sniper.IsDead())
+	{
+		DrawRect(FLinearColor(0.25f, 0.f, 0.f, 0.6f), 0.f, 0.f, Canvas->ClipX, Canvas->ClipY);
+		DrawText(TEXT("You were killed. Restarting..."), FLinearColor::White, CentreX - 160.f, CentreY, nullptr, 2.f);
+		return;
+	}
+	const float Strength = 1.f - Sniper.GetSecondsSinceHit() / 2.f;
+	if (Strength <= 0.f)
+	{
+		return;
+	}
+	DrawRect(FLinearColor(0.6f, 0.f, 0.f, 0.25f * Strength), 0.f, 0.f, Canvas->ClipX, Canvas->ClipY);
+
+	// A red mark around the centre shows where the shot came from; up is straight ahead.
+	const FVector To = Sniper.GetLastAttackerLocation() - Sniper.GetActorLocation();
+	const double Angle = FMath::DegreesToRadians(To.Rotation().Yaw - Sniper.GetControlRotation().Yaw);
+	const float X = static_cast<float>(FMath::Sin(Angle));
+	const float Y = static_cast<float>(-FMath::Cos(Angle));
+	const float Inner = Canvas->ClipY * 0.2f;
+	const float Outer = Canvas->ClipY * 0.25f;
+	DrawLine(CentreX + X * Inner, CentreY + Y * Inner, CentreX + X * Outer, CentreY + Y * Outer,
+		FLinearColor(1.f, 0.f, 0.f, Strength), 8.f);
+}
+
 void ASniperHUD::DrawReadout(const ASniperCharacter& Sniper)
 {
 	const USniperRifleComponent& Rifle = *Sniper.GetRifle();
@@ -97,6 +126,7 @@ void ASniperHUD::DrawReadout(const ASniperCharacter& Sniper)
 		Rifle.IsReloading() ? TEXT("  reloading") : TEXT("")));
 	Lines.Add(FString::Printf(TEXT("Zero %.0f m   Elev %+.1f mil   Wind %+.1f mil   %.1fx"), Rifle.GetZeroRange(),
 		Rifle.GetElevationMils(), Rifle.GetWindageMils(), Sniper.GetMagnification()));
+	Lines.Add(FString::Printf(TEXT("Health %.0f"), Sniper.GetHealth()));
 	Lines.Add(FString::Printf(TEXT("Breath %.0f%%"), Sniper.GetBreath() * 100.f));
 
 	if (const UBallisticsSubsystem* Subsystem = GetWorld()->GetSubsystem<UBallisticsSubsystem>())

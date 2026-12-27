@@ -2,7 +2,10 @@
 
 #include "Animation/AnimSequence.h"
 #include "Ballistics/BallisticPhysicalMaterial.h"
+#include "Ballistics/BallisticsRandom.h"
+#include "Ballistics/SniperAmmoData.h"
 #include "Components/CapsuleComponent.h"
+#include "Components/PointLightComponent.h"
 #include "Components/SkeletalMeshComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "Enemy/EnemyAnimInstance.h"
@@ -96,6 +99,35 @@ AEnemySoldier::AEnemySoldier()
 	DummyHead->SetRelativeLocation(FVector(0.0, 0.0, 74.0));
 	DummyHead->SetRelativeScale3D(FVector(0.24));
 	OnlyBlockBullets(*DummyHead);
+
+	static ConstructorHelpers::FObjectFinder<UStaticMesh> Cube(TEXT("/Engine/BasicShapes/Cube.Cube"));
+	Rifle = CreateDefaultSubobject<USceneComponent>(TEXT("Rifle"));
+	Rifle->SetupAttachment(GetCapsuleComponent());
+	auto AddPart = [this](const TCHAR* Name, UStaticMesh* Shape, const FVector& Centre, const FVector& SizeMetres)
+	{
+		UStaticMeshComponent* Part = CreateDefaultSubobject<UStaticMeshComponent>(Name);
+		Part->SetupAttachment(Rifle);
+		Part->SetStaticMesh(Shape);
+		Part->SetRelativeLocation(Centre);
+		Part->SetRelativeScale3D(SizeMetres);
+		Part->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+		return Part;
+	};
+	AddPart(TEXT("RifleBody"), Cube.Object, FVector(12.0, 0.0, 4.0), FVector(0.4, 0.05, 0.08));
+	AddPart(TEXT("RifleBarrel"), Cube.Object, FVector(45.0, 0.0, 5.0), FVector(0.3, 0.02, 0.02));
+	AddPart(TEXT("RifleStock"), Cube.Object, FVector(-18.0, 0.0, 2.0), FVector(0.24, 0.04, 0.1));
+	AddPart(TEXT("RifleMagazine"), Cube.Object, FVector(12.0, 0.0, -7.0), FVector(0.06, 0.03, 0.16));
+
+	// Large enough to spot from a few hundred metres through the scope.
+	FlashMesh = AddPart(TEXT("FlashMesh"), Sphere.Object, FVector(66.0, 0.0, 5.0), FVector(0.25, 0.15, 0.15));
+	FlashMesh->SetCastShadow(false);
+	FlashMesh->SetVisibility(false);
+	FlashLight = CreateDefaultSubobject<UPointLightComponent>(TEXT("FlashLight"));
+	FlashLight->SetupAttachment(Rifle);
+	FlashLight->SetRelativeLocation(FVector(75.0, 0.0, 5.0));
+	FlashLight->SetIntensity(50000.f);
+	FlashLight->SetLightColor(FLinearColor(1.f, 0.7f, 0.35f));
+	FlashLight->SetVisibility(false);
 }
 
 void AEnemySoldier::SetRoute(const TArray<FVector>& PatrolPoints, const FVector& CoverPoint)
@@ -108,6 +140,17 @@ void AEnemySoldier::SetRoute(const TArray<FVector>& PatrolPoints, const FVector&
 void AEnemySoldier::BeginPlay()
 {
 	Super::BeginPlay();
+	Spread = FirstShotSpreadMils;
+	if (!Ammo)
+	{
+		Ammo = NewObject<USniperAmmoData>(this);
+		Ammo->DisplayName = INVTEXT("5.56 62gr");
+		Ammo->MassGrams = 4.0;
+		Ammo->DiameterMm = 5.7;
+		Ammo->MuzzleSpeed = 930.0;
+		Ammo->MuzzleSpeedDeviation = 5.0;
+		Ammo->G7BallisticCoefficient = 0.151;
+	}
 	ApplyAppearance();
 	if (UBallisticsSubsystem* Subsystem = GetWorld()->GetSubsystem<UBallisticsSubsystem>())
 	{
@@ -117,10 +160,7 @@ void AEnemySoldier::BeginPlay()
 
 void AEnemySoldier::ApplyAppearance()
 {
-	UBallisticPhysicalMaterial* Flesh = NewObject<UBallisticPhysicalMaterial>(this);
-	Flesh->BulletStrengthMPa = 1.0;
-	Flesh->BulletDensity = 1060.0;
-	Flesh->RicochetAngleDegrees = 0.0;
+	UBallisticPhysicalMaterial* Flesh = UBallisticPhysicalMaterial::MakeFlesh(this);
 	DummyBody->SetPhysMaterialOverride(Flesh);
 	DummyHead->SetPhysMaterialOverride(Flesh);
 
@@ -151,6 +191,19 @@ void AEnemySoldier::ApplyAppearance()
 	{
 		Animation->SetStartFraction(FMath::FRand());
 	}
+
+	FName Hand = Data->HandBone;
+	for (const TCHAR* Name : {TEXT("hand_r"), TEXT("mixamorig:RightHand"), TEXT("mixamorig_RightHand"), TEXT("RightHand")})
+	{
+		if (Hand.IsNone() && Body->GetBoneIndex(FName(Name)) != INDEX_NONE)
+		{
+			Hand = FName(Name);
+		}
+	}
+	if (!Hand.IsNone())
+	{
+		Rifle->AttachToComponent(Body, FAttachmentTransformRules::SnapToTargetNotIncludingScale, Hand);
+	}
 }
 
 void AEnemySoldier::SetState(EEnemyState NewState, float Seconds)
@@ -167,6 +220,7 @@ void AEnemySoldier::Tick(float DeltaSeconds)
 		return;
 	}
 	StateTimer -= DeltaSeconds;
+	CombatTimer -= DeltaSeconds;
 
 	switch (State)
 	{
@@ -190,25 +244,151 @@ void AEnemySoldier::Tick(float DeltaSeconds)
 	case EEnemyState::RunToCover:
 		if (WalkTo(Cover, Data ? Data->RunSpeed : DefaultRunSpeed))
 		{
-			SetState(EEnemyState::InCover, CoverSeconds);
+			Hide();
 		}
 		break;
 
 	case EEnemyState::InCover:
-	{
-		const FRotator Facing(0.0, (Threat - GetActorLocation()).Rotation().Yaw, 0.0);
-		SetActorRotation(FMath::RInterpTo(GetActorRotation(), Facing, DeltaSeconds, 6.f));
+		FaceThreat(DeltaSeconds);
 		if (StateTimer <= 0.f)
 		{
-			SetState(EEnemyState::Patrol);
+			if (CombatTimer > 0.f && Threat.IsValid())
+			{
+				StartShooting();
+			}
+			else
+			{
+				Spread = FirstShotSpreadMils;
+				SetState(EEnemyState::Patrol);
+			}
 		}
 		break;
-	}
+
+	case EEnemyState::Shooting:
+		FaceThreat(DeltaSeconds);
+		if (StateTimer <= 0.f)
+		{
+			if (ShotsLeft > 0 && CanSeeThreat())
+			{
+				Shoot();
+				--ShotsLeft;
+				StateTimer = FMath::FRandRange(0.6f, 1.2f);
+			}
+			else
+			{
+				Hide();
+			}
+		}
+		break;
 
 	default:
 		break;
 	}
 	Animate();
+	HoldRifle(DeltaSeconds);
+}
+
+void AEnemySoldier::FaceThreat(float DeltaSeconds)
+{
+	if (const APawn* Target = Threat.Get())
+	{
+		const FRotator Facing(0.0, (Target->GetActorLocation() - GetActorLocation()).Rotation().Yaw, 0.0);
+		SetActorRotation(FMath::RInterpTo(GetActorRotation(), Facing, DeltaSeconds, 6.f));
+	}
+}
+
+void AEnemySoldier::Hide()
+{
+	SetState(EEnemyState::InCover, FMath::FRandRange(1.5f, 4.f));
+}
+
+void AEnemySoldier::StartShooting()
+{
+	ShotsLeft = FMath::RandRange(1, 3);
+	SetState(EEnemyState::Shooting, FMath::FRandRange(1.2f, 2.f)); // time to aim
+}
+
+FVector AEnemySoldier::GetFiringPoint() const
+{
+	return GetActorLocation() + FVector(0.0, 0.0, 62.0); // about eye height
+}
+
+bool AEnemySoldier::CanSeeThreat() const
+{
+	const APawn* Target = Threat.Get();
+	if (!Target)
+	{
+		return false;
+	}
+	FCollisionQueryParams Params(SCENE_QUERY_STAT(EnemySight), false, this);
+	Params.AddIgnoredActor(Target);
+	return !GetWorld()->LineTraceTestByChannel(
+		GetFiringPoint(), Target->GetPawnViewLocation(), ECC_Visibility, Params);
+}
+
+void AEnemySoldier::Shoot()
+{
+	UBallisticsSubsystem* Subsystem = GetWorld()->GetSubsystem<UBallisticsSubsystem>();
+	const APawn* Target = Threat.Get();
+	if (!Subsystem || !Target)
+	{
+		return;
+	}
+	// Moving 3 m makes the enemy find the range again.
+	const FVector TargetLocation = Target->GetPawnViewLocation() - FVector(0.0, 0.0, 10.0);
+	if (FVector::Dist(TargetLocation, LastThreatLocation) > 300.0)
+	{
+		Spread = FirstShotSpreadMils;
+		LastThreatLocation = TargetLocation;
+	}
+
+	const FVector Muzzle = GetFiringPoint();
+	const FQuat Sight = (TargetLocation - Muzzle).Rotation().Quaternion();
+	const FVector Wind = Sight.UnrotateVector(Subsystem->GetWind());
+	Ballistics::Environment Weather = Subsystem->GetEnvironment();
+	Weather.Wind = {Wind.X, Wind.Y, Wind.Z};
+
+	double Elevation = 0.0;
+	double Azimuth = 0.0;
+	const double Range = FVector::Dist(TargetLocation, Muzzle) / 100.0;
+	if (!Ballistics::SolveAim(Ammo->ToProjectile(), Weather, Range, Elevation, Azimuth))
+	{
+		return; // out of range
+	}
+	Elevation += Ballistics::RandomNormal() * Spread / 1000.0;
+	Azimuth += Ballistics::RandomNormal() * Spread / 1000.0;
+	const FRotator Offset(FMath::RadiansToDegrees(Elevation), FMath::RadiansToDegrees(Azimuth), 0.0);
+	const double ShotSpeedScale = 1.0 + Ballistics::RandomNormal() * Ammo->MuzzleSpeedDeviation / Ammo->MuzzleSpeed;
+	Subsystem->FireBullet(this, *Ammo, Muzzle, Sight.RotateVector(Offset.Vector()), ShotSpeedScale);
+
+	Spread = FMath::Max(BestSpreadMils, Spread * SpreadPerShot);
+	FlashTimer = 0.06f;
+}
+
+void AEnemySoldier::HoldRifle(float DeltaSeconds)
+{
+	// The direction is set here and not by the hand bone, whose axes differ between skeletons.
+	const APawn* Target = Threat.Get();
+	const bool bAiming = State == EEnemyState::Shooting && Target;
+	const FRotator Direction = bAiming ? (Target->GetPawnViewLocation() - GetFiringPoint()).Rotation()
+									   : FRotator(-35.0, GetActorRotation().Yaw, 0.0);
+	Rifle->SetWorldRotation(Direction);
+
+	const bool bInHand = Rifle->GetAttachParent() == GetMesh();
+	if (bInHand && (!bAiming || Data->Aim))
+	{
+		Rifle->SetRelativeLocation(FVector::ZeroVector);
+	}
+	else
+	{
+		// At the shoulder when aiming, at the waist otherwise.
+		const FVector Local = bAiming ? FVector(30.0, 12.0, 54.0) : FVector(25.0, 12.0, 15.0);
+		Rifle->SetWorldLocation(GetActorTransform().TransformPosition(Local));
+	}
+
+	FlashTimer -= DeltaSeconds;
+	FlashMesh->SetVisibility(FlashTimer > 0.f);
+	FlashLight->SetVisibility(FlashTimer > 0.f);
 }
 
 bool AEnemySoldier::WalkTo(const FVector& Destination, float Speed)
@@ -225,7 +405,15 @@ bool AEnemySoldier::WalkTo(const FVector& Destination, float Speed)
 
 void AEnemySoldier::Animate()
 {
-	if (!Animation || !Data)
+	if (!Data)
+	{
+		// The dummy cannot crouch, so it sinks behind the wall.
+		const double Drop = State == EEnemyState::InCover ? 70.0 : 0.0;
+		DummyBody->SetRelativeLocation(FVector(0.0, 0.0, -14.0 - Drop));
+		DummyHead->SetRelativeLocation(FVector(0.0, 0.0, 74.0 - Drop));
+		return;
+	}
+	if (!Animation)
 	{
 		return;
 	}
@@ -238,26 +426,30 @@ void AEnemySoldier::Animate()
 	{
 		Clip = Data->Cover;
 	}
+	else if (State == EEnemyState::Shooting && Data->Aim)
+	{
+		Clip = Data->Aim;
+	}
 	Animation->PlayLoop(Clip);
 }
 
 void AEnemySoldier::HandleImpact(const FBulletImpact& Impact)
 {
-	if (State == EEnemyState::Dead || FVector::Dist(Impact.Location, GetActorLocation()) > AlarmRadius * 100.0)
+	APawn* Shooter = Cast<APawn>(Impact.Shooter.Get());
+	const double Distance = FVector::Dist(Impact.Location, GetActorLocation()) / 100.0;
+	if (State == EEnemyState::Dead || Distance > AlarmRadius || !Shooter || Shooter->IsA<AEnemySoldier>())
 	{
 		return;
 	}
-	if (const AActor* Shooter = Impact.Shooter.Get())
-	{
-		Threat = Shooter->GetActorLocation();
-	}
+	Threat = Shooter;
+	CombatTimer = CombatSeconds;
 	if (State == EEnemyState::Patrol)
 	{
 		SetState(EEnemyState::Startled, FMath::FRandRange(0.2f, 0.7f));
 	}
-	else if (State == EEnemyState::InCover)
+	else if (State == EEnemyState::Shooting && Distance < 3.0)
 	{
-		StateTimer = CoverSeconds; // still under fire
+		Hide(); // suppressed
 	}
 }
 
@@ -285,6 +477,10 @@ EHitZone AEnemySoldier::FindHitZone(const FHitResult& Hit, const FVector& Direct
 
 float AEnemySoldier::TakeDamage(float Damage, const FDamageEvent& Event, AController* EventInstigator, AActor* Causer)
 {
+	if (Cast<AEnemySoldier>(Causer))
+	{
+		return 0.f; // no friendly fire
+	}
 	const float Base = Super::TakeDamage(Damage, Event, EventInstigator, Causer);
 	if (!Event.IsOfType(FPointDamageEvent::ClassID))
 	{
@@ -316,6 +512,8 @@ float AEnemySoldier::TakeDamage(float Damage, const FDamageEvent& Event, AContro
 void AEnemySoldier::Die()
 {
 	SetState(EEnemyState::Dead);
+	FlashMesh->SetVisibility(false);
+	FlashLight->SetVisibility(false);
 	GetCharacterMovement()->DisableMovement();
 	GetCharacterMovement()->StopMovementImmediately();
 	GetCapsuleComponent()->SetCollisionEnabled(ECollisionEnabled::NoCollision);
@@ -323,6 +521,7 @@ void AEnemySoldier::Die()
 	if (!Data)
 	{
 		DummyHead->AttachToComponent(DummyBody, FAttachmentTransformRules::KeepWorldTransform);
+		Rifle->AttachToComponent(DummyBody, FAttachmentTransformRules::KeepWorldTransform);
 	}
 	UPrimitiveComponent* Body = Data ? static_cast<UPrimitiveComponent*>(GetMesh()) : DummyBody.Get();
 	Body->SetCollisionProfileName(TEXT("Ragdoll"));

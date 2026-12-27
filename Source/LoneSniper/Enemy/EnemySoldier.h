@@ -5,9 +5,10 @@
 #include "Ballistics/BallisticsSubsystem.h"
 #include "EnemySoldier.generated.h"
 
-class UBallisticPhysicalMaterial;
 class UEnemyAnimInstance;
 class UEnemyCharacterData;
+class UPointLightComponent;
+class USniperAmmoData;
 class UStaticMeshComponent;
 
 UENUM(BlueprintType)
@@ -17,6 +18,7 @@ enum class EEnemyState : uint8
 	Startled, // reaction time before running
 	RunToCover,
 	InCover,
+	Shooting,
 	Dead
 };
 
@@ -28,8 +30,8 @@ enum class EHitZone : uint8
 };
 
 /**
- * Walks a patrol, runs to cover when a bullet lands nearby and ragdolls when killed.
- * Moves in straight lines (no navigation mesh yet) and does not shoot back.
+ * Walks a patrol, runs to cover when a bullet lands nearby, then alternates between
+ * hiding and shooting back. Moves in straight lines (no navigation mesh yet).
  */
 UCLASS()
 class LONESNIPER_API AEnemySoldier : public ACharacter
@@ -63,7 +65,23 @@ protected:
 	double AlarmRadius = 20.0;
 
 	UPROPERTY(EditAnywhere, Category = "Enemy")
-	float CoverSeconds = 20.f;
+	float CombatSeconds = 40.f; // since the last nearby impact
+
+	/** Uses a 5.56 mm load when empty. */
+	UPROPERTY(EditAnywhere, Category = "Enemy|Shooting")
+	TObjectPtr<USniperAmmoData> Ammo;
+
+	/** Spread (standard deviation) of the first shot, milliradians. */
+	UPROPERTY(EditAnywhere, Category = "Enemy|Shooting")
+	double FirstShotSpreadMils = 6.0;
+
+	/** Best spread, reached by firing repeatedly at a player who stays put. */
+	UPROPERTY(EditAnywhere, Category = "Enemy|Shooting")
+	double BestSpreadMils = 1.2;
+
+	/** Spread is multiplied by this after every shot. */
+	UPROPERTY(EditAnywhere, Category = "Enemy|Shooting")
+	double SpreadPerShot = 0.85;
 
 	/** Push on the ragdoll, kg cm/s. A real bullet gives under 1000; more reads better. */
 	UPROPERTY(EditAnywhere, Category = "Enemy")
@@ -77,6 +95,13 @@ private:
 	void SetState(EEnemyState NewState, float Seconds = 0.f);
 	bool WalkTo(const FVector& Destination, float Speed);
 	void Animate();
+	void FaceThreat(float DeltaSeconds);
+	void Hide();
+	void StartShooting();
+	bool CanSeeThreat() const;
+	void Shoot();
+	void HoldRifle(float DeltaSeconds);
+	FVector GetFiringPoint() const;
 	void Die();
 	EHitZone FindHitZone(const FHitResult& Hit, const FVector& Direction) const;
 
@@ -86,6 +111,16 @@ private:
 	UPROPERTY(VisibleAnywhere, Category = "Enemy")
 	TObjectPtr<UStaticMeshComponent> DummyHead;
 
+	/** Placeholder rifle; +X is the muzzle and the origin is the grip. */
+	UPROPERTY(VisibleAnywhere, Category = "Enemy")
+	TObjectPtr<USceneComponent> Rifle;
+
+	UPROPERTY(VisibleAnywhere, Category = "Enemy")
+	TObjectPtr<UStaticMeshComponent> FlashMesh;
+
+	UPROPERTY(VisibleAnywhere, Category = "Enemy")
+	TObjectPtr<UPointLightComponent> FlashLight;
+
 	UPROPERTY(Transient)
 	TObjectPtr<UEnemyCharacterData> Data;
 
@@ -94,10 +129,15 @@ private:
 
 	TArray<FVector> Patrol;
 	FVector Cover = FVector::ZeroVector;
-	FVector Threat = FVector::ZeroVector;
+	TWeakObjectPtr<APawn> Threat;
+	FVector LastThreatLocation = FVector::ZeroVector;
 	EEnemyState State = EEnemyState::Patrol;
 	float StateTimer = 0.f; // seconds left, where the state uses it
 	float PauseTimer = 0.f;
 	float SpeedScale = 1.f;
+	float CombatTimer = 0.f;
+	float FlashTimer = 0.f;
+	double Spread = 0.0; // milliradians
 	int32 PatrolIndex = 0;
+	int32 ShotsLeft = 0;
 };

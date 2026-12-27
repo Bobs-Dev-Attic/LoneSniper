@@ -64,6 +64,33 @@ int main()
 	double Unused = 0;
 	True("impossible zero is refused", !SolveZero(P, Calm, Sight, 50000, Unused));
 
+	std::printf("-- aiming\n");
+	Projectile Enemy; // 5.56 mm
+	Enemy.MassKg = 0.004;
+	Enemy.DiameterM = 0.0057;
+	Enemy.MuzzleSpeed = 930;
+	Enemy.G7BC = 0.151;
+	Environment Breeze;
+	Breeze.Wind = {1, 3, 0};
+	for (double Range : {150.0, 320.0, 450.0})
+	{
+		double Up1 = 0, Right = 0;
+		True("aim solves", SolveAim(Enemy, Breeze, Range, Up1, Right));
+		True("aims into the wind", Right < 0);
+		// Fly the solution in 3D and check that it lands on the target.
+		State S;
+		const double V = Enemy.MuzzleSpeed * std::cos(Up1);
+		S.Velocity = {V * std::cos(Right), V * std::sin(Right), Enemy.MuzzleSpeed * std::sin(Up1)};
+		const Flight F(Enemy, Breeze);
+		while (S.Position.X < Range)
+		{
+			S = F.Step(S, 0.0001);
+		}
+		Near("lands at height m", S.Position.Z, 0, 0.02);
+		Near("lands at side m", S.Position.Y, 0, 0.02);
+		std::printf("     arrives at %.0f m/s after %.2f s\n", S.Velocity.Length(), S.Time);
+	}
+
 	std::printf("-- barriers\n");
 	const Barrier Wood{60e6, 500, 0.09, 0.5};
 	const double Depth = MaxPenetration(P, Wood, 792);

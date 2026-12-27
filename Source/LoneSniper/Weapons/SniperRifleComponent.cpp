@@ -1,20 +1,11 @@
 #include "Weapons/SniperRifleComponent.h"
 
 #include "Ballistics/BallisticsCore.h"
+#include "Ballistics/BallisticsRandom.h"
 #include "Ballistics/BallisticsSubsystem.h"
 #include "Ballistics/SniperAmmoData.h"
 #include "Engine/World.h"
 #include "TimerManager.h"
-
-namespace
-{
-/** Normally distributed random number (Box-Muller). */
-double RandomNormal()
-{
-	const double U = 1.0 - FMath::FRand() * 0.999999;
-	return FMath::Sqrt(-2.0 * FMath::Loge(U)) * FMath::Cos(2.0 * Ballistics::Pi * FMath::FRand());
-}
-}
 
 void USniperRifleComponent::BeginPlay()
 {
@@ -41,15 +32,15 @@ bool USniperRifleComponent::Fire(const FVector& SightLocation, const FRotator& S
 
 	const USniperAmmoData& Load = GetAmmo();
 	const double Spread = FMath::DegreesToRadians(SpreadMoa / 60.0);
-	const double Pitch = ZeroElevation + GetElevationMils() / 1000.0 + RandomNormal() * Spread;
-	const double Yaw = GetWindageMils() / 1000.0 + RandomNormal() * Spread;
+	const double Pitch = ZeroElevation + GetElevationMils() / 1000.0 + Ballistics::RandomNormal() * Spread;
+	const double Yaw = GetWindageMils() / 1000.0 + Ballistics::RandomNormal() * Spread;
 
 	// Adjustments are relative to the scope, so a tilted or inclined rifle behaves correctly.
 	const FQuat Sight = SightRotation.Quaternion();
 	const FRotator Offset(FMath::RadiansToDegrees(Pitch), FMath::RadiansToDegrees(Yaw), 0.0);
 	const FVector Direction = Sight.RotateVector(Offset.Vector());
 	const FVector Muzzle = SightLocation - Sight.GetUpVector() * SightHeightCm;
-	const double SpeedScale = 1.0 + RandomNormal() * Load.MuzzleSpeedDeviation / Load.MuzzleSpeed;
+	const double SpeedScale = 1.0 + Ballistics::RandomNormal() * Load.MuzzleSpeedDeviation / Load.MuzzleSpeed;
 
 	Subsystem->FireBullet(GetOwner(), Load, Muzzle, Direction, SpeedScale);
 	return true;

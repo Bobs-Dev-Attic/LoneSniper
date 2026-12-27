@@ -1,8 +1,10 @@
 #include "Player/SniperCharacter.h"
 
+#include "Ballistics/BallisticPhysicalMaterial.h"
 #include "Camera/CameraComponent.h"
 #include "Components/CapsuleComponent.h"
 #include "Engine/LocalPlayer.h"
+#include "Engine/World.h"
 #include "EnhancedInputComponent.h"
 #include "EnhancedInputSubsystems.h"
 #include "GameFramework/CharacterMovementComponent.h"
@@ -12,7 +14,13 @@
 #include "InputCoreTypes.h"
 #include "InputMappingContext.h"
 #include "InputModifiers.h"
+#include "TimerManager.h"
 #include "Weapons/SniperRifleComponent.h"
+
+namespace
+{
+constexpr double EyeBelowTop = 14.0; // cm from the top of the capsule
+}
 
 ASniperCharacter::ASniperCharacter()
 {
@@ -21,15 +29,66 @@ ASniperCharacter::ASniperCharacter()
 	// Tick() places the camera itself, to add sway and recoil to the control rotation.
 	Camera = CreateDefaultSubobject<UCameraComponent>(TEXT("Camera"));
 	Camera->SetupAttachment(GetCapsuleComponent());
-	Camera->SetRelativeLocation(FVector(0.0, 0.0, 64.0));
+	Camera->SetRelativeLocation(FVector(0.0, 0.0, GetCapsuleComponent()->GetUnscaledCapsuleHalfHeight() - EyeBelowTop));
 	Camera->bUsePawnControlRotation = false;
 	Camera->SetFieldOfView(HipFieldOfView);
 
 	Rifle = CreateDefaultSubobject<USniperRifleComponent>(TEXT("Rifle"));
 
 	GetCharacterMovement()->GetNavAgentPropertiesRef().bCanCrouch = true;
+	GetCharacterMovement()->SetCrouchedHalfHeight(60.f);
 	GetCharacterMovement()->MaxWalkSpeed = 350.f;
 	GetCharacterMovement()->MaxWalkSpeedCrouched = 150.f;
+}
+
+void ASniperCharacter::BeginPlay()
+{
+	Super::BeginPlay();
+	GetCapsuleComponent()->SetPhysMaterialOverride(UBallisticPhysicalMaterial::MakeFlesh(this));
+}
+
+FVector ASniperCharacter::GetPawnViewLocation() const
+{
+	return Camera->GetComponentLocation();
+}
+
+float ASniperCharacter::GetSecondsSinceHit() const
+{
+	return static_cast<float>(GetWorld()->GetTimeSeconds() - LastHitTime);
+}
+
+float ASniperCharacter::TakeDamage(float Damage, const FDamageEvent& Event, AController* EventInstigator, AActor* Causer)
+{
+	if (IsDead())
+	{
+		return 0.f;
+	}
+	const float Applied = Super::TakeDamage(Damage * DamageTaken, Event, EventInstigator, Causer);
+	Health = FMath::Max(0.f, Health - Applied);
+	LastHitTime = GetWorld()->GetTimeSeconds();
+	if (Causer)
+	{
+		LastAttackerLocation = Causer->GetActorLocation();
+	}
+	Recoil += 0.8f; // flinch
+
+	if (IsDead())
+	{
+		bScoped = false;
+		bHoldingBreath = false;
+		DisableInput(Cast<APlayerController>(GetController()));
+		GetCharacterMovement()->DisableMovement();
+		GetWorldTimerManager().SetTimer(RestartTimer, this, &ASniperCharacter::RestartAfterDeath, RestartDelay, false);
+	}
+	return Applied;
+}
+
+void ASniperCharacter::RestartAfterDeath()
+{
+	if (APlayerController* Player = Cast<APlayerController>(GetController()))
+	{
+		Player->RestartLevel();
+	}
 }
 
 void ASniperCharacter::Tick(float DeltaSeconds)
@@ -42,6 +101,14 @@ void ASniperCharacter::Tick(float DeltaSeconds)
 	{
 		bHoldingBreath = false; // out of air: the key must be pressed again
 	}
+
+	if (!IsDead() && GetSecondsSinceHit() > RecoveryDelay)
+	{
+		Health = FMath::Min(100.f, Health + RecoveryPerSecond * DeltaSeconds);
+	}
+
+	// Keeps the eyes inside the capsule when crouched, where bullets can hit.
+	Camera->SetRelativeLocation(FVector(0.0, 0.0, GetCapsuleComponent()->GetUnscaledCapsuleHalfHeight() - EyeBelowTop));
 
 	const float Stance = GetCharacterMovement()->IsCrouching() ? CrouchedSwayMils : StandingSwayMils;
 	const float Moving = GetVelocity().SizeSquared2D() > 100.f ? 3.f : 1.f;

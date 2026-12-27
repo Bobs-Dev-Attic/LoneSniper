@@ -39,6 +39,13 @@ Enter `ls.DrawBallistics 1` in the console (`~`) to see bullet paths.
 | `Content/Python` | Editor script that connects a character to the enemy |
 | `Tests` | Tests that run without Unreal |
 
+## Fighting the enemies
+
+Enemies react when a bullet lands within 20 m of them. They run to cover, then alternate between hiding and
+firing one to three shots. Their aim improves while you stay put and resets when you move 3 m. A shot landing
+within 3 m makes them duck. Health recovers after 6 seconds without a hit; when killed, the range restarts.
+Stand behind the tall wall to the right to be safe.
+
 ## Enemy character
 
 Enemies are simple dummies until `/Game/Enemies/DA_Enemy` exists. To create it:
@@ -46,7 +53,7 @@ Enemies are simple dummies until `/Game/Enemies/DA_Enemy` exists. To create it:
 1. **Mannequin:** Content Drawer > **Add** > **Add Feature or Content Pack** > **Third Person**.
    **Mixamo:** download the character as FBX, and each clip as FBX *without skin* with **In Place** ticked.
    Import the character into `/Game/Mixamo/<name>`, then the clips, choosing the character's skeleton.
-   Name the clips after what they show, such as `Rifle Idle`, `Rifle Walk`, `Rifle Run` and `Idle Crouching`.
+   Name the clips after what they show, such as `Rifle Idle`, `Rifle Walk`, `Rifle Run`, `Rifle Aiming Idle` and `Idle Crouching`.
 2. Window > **Output Log**, switch the command box to **Python**, and enter one of:
 
    ```

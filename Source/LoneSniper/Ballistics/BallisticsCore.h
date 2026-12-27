@@ -173,6 +173,21 @@ inline bool SolveZero(const Projectile& P, const Environment& E, double SightHei
 	return false;
 }
 
+/**
+ * Angles (radians) to add to the line of sight to hit a target at Range, allowing for
+ * drop and wind. E.Wind must be relative to the line of sight: X away, Y right.
+ */
+inline bool SolveAim(const Projectile& P, const Environment& E, double Range, double& OutElevation, double& OutAzimuth)
+{
+	State S;
+	if (!SolveZero(P, E, 0, Range, OutElevation) || !StateAtRange(P, E, OutElevation, 0, Range, S))
+	{
+		return false;
+	}
+	OutAzimuth = -std::atan(S.Position.Y / Range);
+	return true;
+}
+
 /** Gameplay-tuned material resistance, not measured terminal ballistics data. */
 struct Barrier
 {

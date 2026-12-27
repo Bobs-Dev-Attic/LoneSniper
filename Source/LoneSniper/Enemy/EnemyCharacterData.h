@@ -35,6 +35,14 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Enemy")
 	TObjectPtr<UAnimSequence> Cover;
 
+	/** Played while shooting. Idle is used when empty. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Enemy")
+	TObjectPtr<UAnimSequence> Aim;
+
+	/** Bone that holds the rifle. Found automatically for the mannequin and Mixamo when empty. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Enemy")
+	FName HandBone;
+
 	/** cm/s. Match these to the clips; if the feet slide, adjust here. */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Enemy", meta = (ClampMin = "1"))
 	float WalkSpeed = 150.f;

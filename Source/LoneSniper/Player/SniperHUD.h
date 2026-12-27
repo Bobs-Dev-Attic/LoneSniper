@@ -24,6 +24,7 @@ private:
 	void HandleImpact(const FBulletImpact& Impact);
 
 	void DrawScope(const ASniperCharacter& Sniper);
+	void DrawDamage(const ASniperCharacter& Sniper);
 	void DrawReadout(const ASniperCharacter& Sniper);
 
 	FBulletImpact LastImpact;

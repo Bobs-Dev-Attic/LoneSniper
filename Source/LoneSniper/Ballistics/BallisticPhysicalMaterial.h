@@ -30,4 +30,13 @@ public:
 	/** Fraction of energy along the surface kept after a ricochet. */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Ballistics", meta = (ClampMin = "0", ClampMax = "1"))
 	double RicochetEnergy = 0.5;
+
+	static UBallisticPhysicalMaterial* MakeFlesh(UObject* Outer)
+	{
+		UBallisticPhysicalMaterial* Flesh = NewObject<UBallisticPhysicalMaterial>(Outer);
+		Flesh->BulletStrengthMPa = 1.0;
+		Flesh->BulletDensity = 1060.0;
+		Flesh->RicochetAngleDegrees = 0.0;
+		return Flesh;
+	}
 };

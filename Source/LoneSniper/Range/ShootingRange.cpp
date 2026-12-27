@@ -133,14 +133,20 @@ void AShootingRange::BeginPlay()
 
 	// Each enemy walks between two points and has a concrete wall to hide behind.
 	UBallisticPhysicalMaterial* Concrete = MakeMaterial(650.0, 2300.0, 10.0);
+	// Cover for the player: a low wall to shoot over and a tall one to hide behind.
+	AddBlock(TEXT("LowWall"), FVector(1.5, 0.0, Ground + 0.45), FVector(0.3, 3.0, 0.9),
+		FLinearColor(0.35f, 0.35f, 0.33f), Concrete);
+	AddBlock(TEXT("TallWall"), FVector(1.5, 2.5, Ground + 1.1), FVector(0.3, 2.0, 2.2),
+		FLinearColor(0.35f, 0.35f, 0.33f), Concrete);
+
 	struct FEnemy
 	{
 		double Distance, From, To, Wall;
 	};
 	for (const FEnemy& E : {FEnemy{150, -16, -8, -20}, FEnemy{320, 14, 26, 32}, FEnemy{450, -45, -28, -52}})
 	{
-		AddBlock(*FString::Printf(TEXT("Wall_%.0fm"), E.Distance), FVector(E.Distance, E.Wall, Ground + 0.6),
-			FVector(0.3, 2.5, 1.2), FLinearColor(0.35f, 0.35f, 0.33f), Concrete);
+		AddBlock(*FString::Printf(TEXT("Wall_%.0fm"), E.Distance), FVector(E.Distance, E.Wall, Ground + 0.625),
+			FVector(0.3, 2.5, 1.25), FLinearColor(0.35f, 0.35f, 0.33f), Concrete);
 
 		auto OnGround = [&](double Behind, double Side)
 		{

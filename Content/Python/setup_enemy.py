@@ -15,9 +15,10 @@ ROLES = {
     "idle": [r"rifle.*idle$", r"idle$", r"idle"],
     "walk": [r"rifle.*walk(fwd|forward)", r"walk.*(fwd|forward)", r"rifle.*walk|walk.*rifle", r"walk"],
     "run": [r"rifle.*(jog|run)(fwd|forward)", r"(jog|run).*(fwd|forward)", r"rifle.*run|run.*rifle", r"run|jog"],
+    "aim": [r"rifle.*(ads|aim).*idle|rifle.*idle.*(ads|aim)", r"(ads|aim).*idle|idle.*(ads|aim)", r"rifle.*(ads|aim)$"],
     "cover": [r"rifle.*crouch.*idle", r"crouch.*idle|idle.*crouch", r"kneel.*idle|idle.*kneel", r"crouch$|kneel$"],
 }
-REJECT = r"start|stop|turn|pivot|jump|death|dying|land|reload|fire|firing|additive|left|right|back|bwd|pistol"
+REJECT = r"offset|start|stop|turn|pivot|jump|death|dying|land|reload|fire|firing|additive|left|right|back|bwd|pistol"
 
 
 def pick(names):
@@ -26,7 +27,11 @@ def pick(names):
     usable = sorted((n for n in names if not re.search(REJECT, plain[n])), key=lambda n: (len(n), n))
     result = {}
     for role, patterns in ROLES.items():
-        pool = [n for n in usable if role == "cover" or not re.search(r"crouch|kneel", plain[n])]
+        pool = [
+            n for n in usable
+            if (role == "cover" or not re.search(r"crouch|kneel", plain[n]))
+            and (role == "aim" or not re.search(r"ads|aim", plain[n]))
+        ]
         result[role] = next((n for p in patterns for n in pool if re.search(p, plain[n])), None)
     return result
 
