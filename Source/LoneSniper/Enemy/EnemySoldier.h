@@ -101,6 +101,7 @@ private:
 	bool CanSeeThreat() const;
 	void Shoot();
 	void HoldRifle(float DeltaSeconds);
+	void HoldRifleInHands(bool bAiming, const FRotator& AimDirection, float DeltaSeconds);
 	FVector GetFiringPoint() const;
 	void Die();
 	EHitZone FindHitZone(const FHitResult& Hit, const FVector& Direction) const;
@@ -137,6 +138,11 @@ private:
 	float SpeedScale = 1.f;
 	float CombatTimer = 0.f;
 	float FlashTimer = 0.f;
+	float AimBlend = 0.f; // 0 carrying the rifle, 1 at the shoulder
+	FRotator LastAim = FRotator::ZeroRotator;
+	FName HeadBone;
+	FName LeftHandBone;
+	FName RightHandBone;
 	double Spread = 0.0; // milliradians
 	int32 PatrolIndex = 0;
 	int32 ShotsLeft = 0;

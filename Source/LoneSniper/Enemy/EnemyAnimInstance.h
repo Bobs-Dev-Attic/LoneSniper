@@ -5,6 +5,7 @@
 #include "EnemyAnimInstance.generated.h"
 
 class UAnimSequence;
+class USkeletalMesh;
 
 /** Moves a hand or foot; the two bones above it follow. In the mesh component's space. */
 struct FLimbGoal
@@ -15,6 +16,8 @@ struct FLimbGoal
 	FVector Pole = FVector::ForwardVector;
 	/** Ignores Target and holds the end where the clip put it, for feet under lowered hips. */
 	bool bKeepInPlace = false;
+	/** 0 leaves the end where the clip put it, 1 moves it all the way to Target. */
+	float Alpha = 1.f;
 };
 
 /** Changes made on top of the clip, or of the reference pose when there is no clip. */
@@ -37,6 +40,9 @@ class LONESNIPER_API UEnemyAnimInstance : public UAnimInstance
 	GENERATED_BODY()
 
 public:
+	/** First bone whose name ends with either text: Mixamo (mixamorig:Head) or Unreal (head). */
+	static FName FindBone(const USkeletalMesh& Mesh, const TCHAR* Mixamo, const TCHAR* Unreal);
+
 	/** Does nothing if the clip is already playing. */
 	void PlayLoop(UAnimSequence* Clip, float BlendSeconds = 0.25f);
 

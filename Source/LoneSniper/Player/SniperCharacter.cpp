@@ -31,21 +31,6 @@ namespace
 constexpr double EyeBelowTop = 14.0; // cm from the top of the capsule
 constexpr double MaxAimDistance = 200000.0; // cm
 constexpr double CrouchedHalfHeight = 60.0;
-
-/** First bone whose name ends with either text: Mixamo (mixamorig:Head) or Unreal (head). */
-FName FindBone(const USkeletalMesh& Mesh, const TCHAR* Mixamo, const TCHAR* Unreal)
-{
-	const FReferenceSkeleton& Skeleton = Mesh.GetRefSkeleton();
-	for (int32 Index = 0; Index < Skeleton.GetNum(); ++Index)
-	{
-		const FString Name = Skeleton.GetBoneName(Index).ToString();
-		if (Name.EndsWith(Mixamo) || Name.EndsWith(Unreal))
-		{
-			return Skeleton.GetBoneName(Index);
-		}
-	}
-	return NAME_None;
-}
 }
 
 ASniperCharacter::ASniperCharacter()
@@ -138,13 +123,13 @@ void ASniperCharacter::ApplyAppearance()
 	Body->SetAnimInstanceClass(UEnemyAnimInstance::StaticClass());
 	Animation = Cast<UEnemyAnimInstance>(Body->GetAnimInstance());
 
-	HeadBone = FindBone(*Data->Mesh, TEXT("Head"), TEXT("head"));
-	HipsBone = FindBone(*Data->Mesh, TEXT("Hips"), TEXT("pelvis"));
-	SpineBone = FindBone(*Data->Mesh, TEXT("Spine1"), TEXT("spine_03"));
-	HandBones[0] = FindBone(*Data->Mesh, TEXT("LeftHand"), TEXT("hand_l"));
-	HandBones[1] = FindBone(*Data->Mesh, TEXT("RightHand"), TEXT("hand_r"));
-	FootBones[0] = FindBone(*Data->Mesh, TEXT("LeftFoot"), TEXT("foot_l"));
-	FootBones[1] = FindBone(*Data->Mesh, TEXT("RightFoot"), TEXT("foot_r"));
+	HeadBone = UEnemyAnimInstance::FindBone(*Data->Mesh, TEXT("Head"), TEXT("head"));
+	HipsBone = UEnemyAnimInstance::FindBone(*Data->Mesh, TEXT("Hips"), TEXT("pelvis"));
+	SpineBone = UEnemyAnimInstance::FindBone(*Data->Mesh, TEXT("Spine1"), TEXT("spine_03"));
+	HandBones[0] = UEnemyAnimInstance::FindBone(*Data->Mesh, TEXT("LeftHand"), TEXT("hand_l"));
+	HandBones[1] = UEnemyAnimInstance::FindBone(*Data->Mesh, TEXT("RightHand"), TEXT("hand_r"));
+	FootBones[0] = UEnemyAnimInstance::FindBone(*Data->Mesh, TEXT("LeftFoot"), TEXT("foot_l"));
+	FootBones[1] = UEnemyAnimInstance::FindBone(*Data->Mesh, TEXT("RightFoot"), TEXT("foot_r"));
 }
 
 void ASniperCharacter::UpdateBody(float DeltaSeconds)

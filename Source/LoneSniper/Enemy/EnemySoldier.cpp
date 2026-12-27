@@ -192,17 +192,13 @@ void AEnemySoldier::ApplyAppearance()
 		Animation->SetStartFraction(FMath::FRand());
 	}
 
-	FName Hand = Data->HandBone;
-	for (const TCHAR* Name : {TEXT("hand_r"), TEXT("mixamorig:RightHand"), TEXT("mixamorig_RightHand"), TEXT("RightHand")})
+	RightHandBone = !Data->HandBone.IsNone() ? Data->HandBone
+		: UEnemyAnimInstance::FindBone(*Data->Mesh, TEXT("RightHand"), TEXT("hand_r"));
+	LeftHandBone = UEnemyAnimInstance::FindBone(*Data->Mesh, TEXT("LeftHand"), TEXT("hand_l"));
+	HeadBone = UEnemyAnimInstance::FindBone(*Data->Mesh, TEXT("Head"), TEXT("head"));
+	if (!RightHandBone.IsNone())
 	{
-		if (Hand.IsNone() && Body->GetBoneIndex(FName(Name)) != INDEX_NONE)
-		{
-			Hand = FName(Name);
-		}
-	}
-	if (!Hand.IsNone())
-	{
-		Rifle->AttachToComponent(Body, FAttachmentTransformRules::SnapToTargetNotIncludingScale, Hand);
+		Rifle->AttachToComponent(Body, FAttachmentTransformRules::SnapToTargetNotIncludingScale, RightHandBone);
 	}
 }
 
@@ -367,20 +363,17 @@ void AEnemySoldier::Shoot()
 
 void AEnemySoldier::HoldRifle(float DeltaSeconds)
 {
-	// The direction is set here and not by the hand bone, whose axes differ between skeletons.
 	const APawn* Target = Threat.Get();
 	const bool bAiming = State == EEnemyState::Shooting && Target;
 	const FRotator Direction = bAiming ? (Target->GetPawnViewLocation() - GetFiringPoint()).Rotation()
 									   : FRotator(-35.0, GetActorRotation().Yaw, 0.0);
-	Rifle->SetWorldRotation(Direction);
-
-	const bool bInHand = Rifle->GetAttachParent() == GetMesh();
-	if (bInHand && (!bAiming || Data->Aim))
+	if (Animation && !HeadBone.IsNone() && !LeftHandBone.IsNone() && !RightHandBone.IsNone())
 	{
-		Rifle->SetRelativeLocation(FVector::ZeroVector);
+		HoldRifleInHands(bAiming, Direction, DeltaSeconds);
 	}
 	else
 	{
+		Rifle->SetWorldRotation(Direction);
 		// At the shoulder when aiming, at the waist otherwise.
 		const FVector Local = bAiming ? FVector(30.0, 12.0, 54.0) : FVector(25.0, 12.0, 15.0);
 		Rifle->SetWorldLocation(GetActorTransform().TransformPosition(Local));
@@ -389,6 +382,44 @@ void AEnemySoldier::HoldRifle(float DeltaSeconds)
 	FlashTimer -= DeltaSeconds;
 	FlashMesh->SetVisibility(FlashTimer > 0.f);
 	FlashLight->SetVisibility(FlashTimer > 0.f);
+}
+
+void AEnemySoldier::HoldRifleInHands(bool bAiming, const FRotator& AimDirection, float DeltaSeconds)
+{
+	if (bAiming)
+	{
+		LastAim = AimDirection;
+	}
+	AimBlend = FMath::FInterpConstantTo(AimBlend, bAiming ? 1.f : 0.f, DeltaSeconds, 4.f);
+
+	// Carried: the clip moves the hands and the rifle lies between them. Aiming: the rifle
+	// is at the drawn head's eye and the hands follow it.
+	const USkeletalMeshComponent* Body = GetMesh();
+	const FVector Right = Body->GetSocketLocation(RightHandBone);
+	const FVector Left = Body->GetSocketLocation(LeftHandBone);
+	const FTransform Carried((Left - Right).ToOrientationQuat(), Right);
+	const FTransform Aimed(LastAim, Body->GetSocketLocation(HeadBone) + LastAim.RotateVector(FVector(22.0, 4.0, -5.0)));
+	FTransform Gun;
+	Gun.Blend(Carried, Aimed, FMath::SmoothStep(0.f, 1.f, AimBlend));
+	Rifle->SetWorldLocationAndRotation(Gun.GetLocation(), Gun.GetRotation());
+
+	FPoseAdjustment Pose;
+	if (AimBlend > 0.f)
+	{
+		const FTransform& Space = Body->GetComponentTransform();
+		auto AddHand = [&](FName Hand, const FVector& Grip, double Out)
+		{
+			FLimbGoal& Goal = Pose.Limbs.AddDefaulted_GetRef();
+			Goal.End = Hand;
+			Goal.Target = Space.InverseTransformPosition(Aimed.TransformPosition(Grip));
+			Goal.Pole = Space.InverseTransformVectorNoScale(
+				GetActorRotation().RotateVector(FVector(0.0, 0.7 * Out, -1.0))).GetSafeNormal();
+			Goal.Alpha = FMath::SmoothStep(0.f, 1.f, AimBlend);
+		};
+		AddHand(LeftHandBone, FVector(19.0, -3.0, 1.0), -1.0);
+		AddHand(RightHandBone, FVector(0.0, 0.0, -2.0), 1.0);
+	}
+	Animation->SetAdjustment(Pose);
 }
 
 bool AEnemySoldier::WalkTo(const FVector& Destination, float Speed)

@@ -5,6 +5,10 @@ In Unreal: Window > Output Log, switch the command box from Cmd to Python, then:
     import setup_enemy; setup_enemy.run("/Game/Characters/Mannequins")
     import setup_enemy; setup_enemy.run("/Game/Mixamo/Soldier")
 
+Or import a Mixamo character and a folder of its clips from disk first:
+
+    import setup_enemy; setup_enemy.import_fbx("C:/path/Vanguard.fbx", "C:/path/clips")
+
 Clips are chosen by name. Open DA_Enemy afterwards to check or change them.
 """
 
@@ -34,6 +38,15 @@ def pick(names):
         ]
         result[role] = next((n for p in patterns for n in pool if re.search(p, plain[n])), None)
     return result
+
+
+def import_fbx(character, clips):
+    """Imports into /Game/Mixamo/<file name>, which git ignores, and makes it the enemy."""
+    import setup_player
+
+    folder = setup_player.import_character(character, clips)
+    if folder:
+        run(folder)
 
 
 def run(folder, mesh_name=None):
@@ -75,7 +88,11 @@ def run(folder, mesh_name=None):
 
     data.set_editor_property("mesh", mesh.get_asset())
     unreal.log(f"setup_enemy: mesh = {mesh.asset_name}, {len(clips)} usable clips")
+    import setup_player
+
     for role, name in pick(list(clips)).items():
+        if name and role in ("walk", "run"):
+            setup_player.match_speed(clips[name].get_asset(), data.get_editor_property(f"{role}_speed"), (0, 1))
         data.set_editor_property(role, clips[name].get_asset() if name else None)
         (unreal.log if name else unreal.log_warning)(f"setup_enemy: {role} = {name or 'NOT FOUND'}")
     unreal.EditorAssetLibrary.save_loaded_asset(data)

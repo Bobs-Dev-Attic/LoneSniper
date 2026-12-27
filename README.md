@@ -54,6 +54,7 @@ Enemies are simple dummies until `/Game/Enemies/DA_Enemy` exists. To create it:
 1. **Mannequin:** Content Drawer > **Add** > **Add Feature or Content Pack** > **Third Person**.
    **Mixamo:** download the character as FBX, and each clip as FBX *without skin* with **In Place** ticked.
    Import the character into `/Game/Mixamo/<name>`, then the clips, choosing the character's skeleton.
+   Or let the script import both from disk: `import setup_enemy; setup_enemy.import_fbx("C:/path/Character.fbx", "C:/path/clips")`.
    Name the clips after what they show, such as `Rifle Idle`, `Rifle Walk`, `Rifle Run`, `Rifle Aiming Idle` and `Idle Crouching`.
 2. Window > **Output Log**, switch the command box to **Python**, and enter one of:
 

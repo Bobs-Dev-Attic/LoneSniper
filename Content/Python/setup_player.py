@@ -101,7 +101,7 @@ def _ground_speed(clip, travel):
     return statistics.median(speeds) if speeds else 0.0
 
 
-def _match_speed(clip, speed, travel):
+def match_speed(clip, speed, travel):
     """Sets the clip's play rate so that the feet do not slide at the player's speed."""
     import unreal
 
@@ -112,7 +112,8 @@ def _match_speed(clip, speed, travel):
     unreal.log(f"setup_player: {clip.get_name()} moves at {ground:.0f} cm/s, played at {rate:.2f}x")
 
 
-def run(character, clips=None):
+def import_character(character, clips=None):
+    """Imports the character once, and every clip in the folder. Returns the content folder."""
     import unreal
 
     name = re.sub(r"\W", "_", os.path.splitext(os.path.basename(character))[0]).split("_")[0]
@@ -122,15 +123,26 @@ def run(character, clips=None):
     meshes = _assets(folder, unreal.SkeletalMesh)
     if not meshes:
         unreal.log_error(f"setup_player: no skeletal mesh in {folder}")
-        return
-    mesh = meshes[0]
-    skeleton = mesh.get_editor_property("skeleton")
+        return None
+    skeleton = meshes[0].get_editor_property("skeleton")
 
     for file in sorted(os.listdir(clips)) if clips else []:
         clip, extension = os.path.splitext(file)
         if extension.lower() == ".fbx" and not os.path.samefile(os.path.join(clips, file), character):
             clip = re.sub(r"\W+", "_", clip)
             _import(os.path.join(clips, file), f"{folder}/Animations", clip, skeleton)
+
+    return folder
+
+
+def run(character, clips=None):
+    import unreal
+
+    folder = import_character(character, clips)
+    if not folder:
+        return
+    mesh = _assets(folder, unreal.SkeletalMesh)[0]
+    skeleton = mesh.get_editor_property("skeleton")
 
     path = "/Game/Player/DA_Player"
     if unreal.EditorAssetLibrary.does_asset_exist(path):
@@ -156,7 +168,7 @@ def run(character, clips=None):
                 speed = movement.get_editor_property("max_walk_speed_crouched")
             else:
                 speed = movement.get_editor_property("max_walk_speed")
-            _match_speed(found[clip], speed, TRAVEL[role])
+            match_speed(found[clip], speed, TRAVEL[role])
         data.set_editor_property(role, found[clip] if clip else None)
         (unreal.log if clip else unreal.log_warning)(f"setup_player: {role} = {clip or 'none yet'}")
     unreal.EditorAssetLibrary.save_loaded_asset(data)

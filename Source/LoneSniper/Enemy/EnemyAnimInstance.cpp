@@ -5,6 +5,7 @@
 #include "Animation/AnimSequence.h"
 #include "AnimationRuntime.h"
 #include "BonePose.h"
+#include "Engine/SkeletalMesh.h"
 #include "TwoBoneIK.h"
 
 /** Copy of the playback state that the animation worker thread can read safely. */
@@ -119,7 +120,8 @@ private:
 		FTransform JointPose = Space.GetComponentSpaceTransform(Joint);
 		FTransform EndPose = Space.GetComponentSpaceTransform(End);
 		const FQuat Wrist = JointPose.GetRotation().Inverse() * EndPose.GetRotation();
-		const FVector Target = Limb.bKeepInPlace ? Before.GetLocation() : Limb.Target;
+		const FVector Target = Limb.bKeepInPlace ? Before.GetLocation()
+			: FMath::Lerp(EndPose.GetLocation(), Limb.Target, static_cast<double>(Limb.Alpha));
 		const FVector Pole = (RootPose.GetLocation() + Target) * 0.5 + Limb.Pole * 100.0;
 		AnimationCore::SolveTwoBoneIK(RootPose, JointPose, EndPose, Pole, Target, false, 1.0, 1.0);
 		EndPose.SetRotation(Limb.bKeepInPlace ? Before.GetRotation() : JointPose.GetRotation() * Wrist);
@@ -140,6 +142,20 @@ private:
 	float PreviousTime = 0.f;
 	float Alpha = 1.f;
 };
+
+FName UEnemyAnimInstance::FindBone(const USkeletalMesh& Mesh, const TCHAR* Mixamo, const TCHAR* Unreal)
+{
+	const FReferenceSkeleton& Skeleton = Mesh.GetRefSkeleton();
+	for (int32 Index = 0; Index < Skeleton.GetNum(); ++Index)
+	{
+		const FString Name = Skeleton.GetBoneName(Index).ToString();
+		if (Name.EndsWith(Mixamo) || Name.EndsWith(Unreal))
+		{
+			return Skeleton.GetBoneName(Index);
+		}
+	}
+	return NAME_None;
+}
 
 void UEnemyAnimInstance::PlayLoop(UAnimSequence* Clip, float BlendSeconds)
 {
