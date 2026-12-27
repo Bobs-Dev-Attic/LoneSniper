@@ -97,17 +97,18 @@ void AShootingRange::BeginPlay()
 {
 	Super::BeginPlay();
 
-	auto MakeMaterial = [this](double StrengthMPa, double Density, double RicochetDegrees)
+	auto MakeMaterial = [this](const TCHAR* Surface, double StrengthMPa, double Density, double RicochetDegrees)
 	{
 		UBallisticPhysicalMaterial* Material = NewObject<UBallisticPhysicalMaterial>(this);
+		Material->Surface = Surface;
 		Material->BulletStrengthMPa = StrengthMPa;
 		Material->BulletDensity = Density;
 		Material->RicochetAngleDegrees = RicochetDegrees;
 		return Material;
 	};
-	UBallisticPhysicalMaterial* Dirt = MakeMaterial(20.0, 1600.0, 5.0);
-	UBallisticPhysicalMaterial* Wood = MakeMaterial(60.0, 500.0, 5.0);
-	UBallisticPhysicalMaterial* Armour = MakeMaterial(15000.0, 7850.0, 20.0);
+	UBallisticPhysicalMaterial* Dirt = MakeMaterial(TEXT("dirt"), 20.0, 1600.0, 5.0);
+	UBallisticPhysicalMaterial* Wood = MakeMaterial(TEXT("wood"), 60.0, 500.0, 5.0);
+	UBallisticPhysicalMaterial* Armour = MakeMaterial(TEXT("steel"), 15000.0, 7850.0, 20.0);
 
 	// The ground's surface is 1 m below the origin, where the player starts.
 	const double Ground = -1.0;
@@ -132,7 +133,7 @@ void AShootingRange::BeginPlay()
 	AddBlock(TEXT("Steel_BehindBoard"), FVector(52.0, 0.0, Ground + 1.0), FVector(0.02, 1.2, 1.2), Steel, Armour);
 
 	// Each enemy walks between two points and has a concrete wall to hide behind.
-	UBallisticPhysicalMaterial* Concrete = MakeMaterial(650.0, 2300.0, 10.0);
+	UBallisticPhysicalMaterial* Concrete = MakeMaterial(TEXT("concrete"), 650.0, 2300.0, 10.0);
 	// Cover for the player: a low wall to shoot over and a tall one to hide behind.
 	AddBlock(TEXT("LowWall"), FVector(1.5, 0.0, Ground + 0.45), FVector(0.3, 3.0, 0.9),
 		FLinearColor(0.35f, 0.35f, 0.33f), Concrete);

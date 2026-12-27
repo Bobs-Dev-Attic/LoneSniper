@@ -1,6 +1,7 @@
 #include "Enemy/EnemySoldier.h"
 
 #include "Animation/AnimSequence.h"
+#include "Audio/SoundSubsystem.h"
 #include "Ballistics/BallisticPhysicalMaterial.h"
 #include "Ballistics/BallisticsRandom.h"
 #include "Ballistics/SniperAmmoData.h"
@@ -360,6 +361,11 @@ void AEnemySoldier::Shoot()
 
 	Spread = FMath::Max(BestSpreadMils, Spread * SpreadPerShot);
 	FlashTimer = 0.06f;
+	if (USoundSubsystem* Sounds = GetWorld()->GetSubsystem<USoundSubsystem>())
+	{
+		Sounds->PlayAt(Range < 235.0 ? TEXT("enemy_fire_150m") : Range < 385.0 ? TEXT("enemy_fire_320m") : TEXT("enemy_fire_450m"),
+			Muzzle, false);
+	}
 }
 
 void AEnemySoldier::HoldRifle(float DeltaSeconds)
@@ -521,6 +527,7 @@ float AEnemySoldier::TakeDamage(float Damage, const FDamageEvent& Event, AContro
 	const FPointDamageEvent& Point = static_cast<const FPointDamageEvent&>(Event);
 	const FHitResult& Hit = Point.HitInfo;
 	const FVector Direction = Point.ShotDirection;
+	USoundSubsystem* Sounds = GetWorld()->GetSubsystem<USoundSubsystem>();
 
 	float Applied = 0.f;
 	if (State != EEnemyState::Dead)
@@ -529,6 +536,14 @@ float AEnemySoldier::TakeDamage(float Damage, const FDamageEvent& Event, AContro
 		Applied = Damage * DamageScale(Zone);
 		Health -= Applied;
 		SpeedScale = 0.6f; // wounded
+		if (Sounds)
+		{
+			Sounds->PlayAt(Zone == EHitZone::Head ? TEXT("impact_helmet") : TEXT("impact_flesh"), Hit.ImpactPoint);
+			if (Zone != EHitZone::Head)
+			{
+				Sounds->PlayAt(Health > 0.f ? TEXT("enemy_grunt") : TEXT("enemy_death"), GetActorLocation(), true, 0.12f);
+			}
+		}
 		if (Health <= 0.f)
 		{
 			Die(Zone);
@@ -537,6 +552,10 @@ float AEnemySoldier::TakeDamage(float Damage, const FDamageEvent& Event, AContro
 	else
 	{
 		GoLimp(); // hit again while falling
+		if (Sounds)
+		{
+			Sounds->PlayAt(TEXT("impact_flesh"), Hit.ImpactPoint);
+		}
 	}
 	if (bLimp)
 	{
@@ -571,6 +590,16 @@ void AEnemySoldier::Die(EHitZone Zone)
 
 void AEnemySoldier::UpdateDeath()
 {
+	const FVector Head = Data ? GetMesh()->GetSocketLocation(HeadBone) : DummyHead->GetComponentLocation();
+	const double Feet = GetActorLocation().Z - GetCapsuleComponent()->GetScaledCapsuleHalfHeight();
+	if (!bOnGround && Head.Z - Feet < 45.0)
+	{
+		bOnGround = true;
+		if (USoundSubsystem* Sounds = GetWorld()->GetSubsystem<USoundSubsystem>())
+		{
+			Sounds->PlayAt(TEXT("enemy_body_fall"), Head);
+		}
+	}
 	if (bLimp)
 	{
 		return;

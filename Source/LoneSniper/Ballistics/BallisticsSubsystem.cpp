@@ -7,6 +7,7 @@
 #include "Engine/HitResult.h"
 #include "Engine/World.h"
 #include "GameFramework/Pawn.h"
+#include "GameFramework/PlayerController.h"
 #include "HAL/IConsoleManager.h"
 #include "Kismet/GameplayStatics.h"
 #include "LoneSniper.h"
@@ -124,6 +125,7 @@ bool UBallisticsSubsystem::Simulate(FBullet& Bullet)
 		}
 #endif
 
+		CheckPass(Bullet, Start, bHit ? Hit.ImpactPoint : End);
 		if (bHit)
 		{
 			// Only the time up to the impact is used; the rest stays pending.
@@ -150,6 +152,23 @@ bool UBallisticsSubsystem::Simulate(FBullet& Bullet)
 	return true;
 }
 
+void UBallisticsSubsystem::CheckPass(FBullet& Bullet, const FVector& Start, const FVector& End) const
+{
+	const APlayerController* Player = GetWorld()->GetFirstPlayerController();
+	const APawn* Pawn = Player ? Player->GetPawn() : nullptr;
+	if (Bullet.bPassedPlayer || !Pawn || Bullet.Shooter.Get() == Pawn)
+	{
+		return;
+	}
+	const FVector Eye = Pawn->GetPawnViewLocation();
+	const FVector Path = End - Start;
+	if (((Eye - Start) | Path) > 0.0 && ((Eye - End) | Path) <= 0.0)
+	{
+		Bullet.bPassedPlayer = true;
+		OnBulletPass.Broadcast(FMath::ClosestPointOnSegment(Eye, Start, End), Bullet.State.Velocity.Length());
+	}
+}
+
 bool UBallisticsSubsystem::HandleHit(FBullet& Bullet, const FHitResult& Hit)
 {
 	const Ballistics::Barrier Barrier = GetBarrier(Hit);
@@ -166,6 +185,10 @@ bool UBallisticsSubsystem::HandleHit(FBullet& Bullet, const FHitResult& Hit)
 	Impact.Speed = Speed;
 	Impact.EnergyJoules = EntryEnergy;
 	Impact.TimeOfFlight = Bullet.State.Time;
+	if (const UBallisticPhysicalMaterial* Material = Cast<UBallisticPhysicalMaterial>(Hit.PhysMaterial.Get()))
+	{
+		Impact.Surface = Material->Surface;
+	}
 
 	double ExitSpeed = 0.0;
 	Ballistics::Vec3 Deflected;

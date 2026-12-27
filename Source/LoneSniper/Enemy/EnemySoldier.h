@@ -141,6 +141,7 @@ private:
 	float CombatTimer = 0.f;
 	float FlashTimer = 0.f;
 	bool bLimp = false; // dead and simulated
+	bool bOnGround = false; // dead and landed
 	float AimBlend = 0.f; // 0 carrying the rifle, 1 at the shoulder
 	FRotator LastAim = FRotator::ZeroRotator;
 	FName HeadBone;

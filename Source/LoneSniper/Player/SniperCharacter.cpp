@@ -1,6 +1,7 @@
 #include "Player/SniperCharacter.h"
 
 #include "Animation/AnimSequence.h"
+#include "Audio/SoundSubsystem.h"
 #include "Ballistics/BallisticPhysicalMaterial.h"
 #include "Camera/CameraComponent.h"
 #include "Components/CapsuleComponent.h"
@@ -221,6 +222,8 @@ float ASniperCharacter::TakeDamage(float Damage, const FDamageEvent& Event, ACon
 		LastAttackerLocation = Causer->GetActorLocation();
 	}
 	Recoil += 0.8f; // flinch
+	PlaySound(TEXT("player_hit"));
+	PlaySound(IsDead() ? TEXT("player_death") : TEXT("player_grunt"), 0.1f);
 
 	if (IsDead())
 	{
@@ -246,6 +249,59 @@ void ASniperCharacter::RestartAfterDeath()
 	}
 }
 
+void ASniperCharacter::PlaySound(const TCHAR* Id, float DelaySeconds) const
+{
+	if (USoundSubsystem* Sounds = GetWorld()->GetSubsystem<USoundSubsystem>())
+	{
+		Sounds->Play(Id, DelaySeconds);
+	}
+}
+
+void ASniperCharacter::UpdateSounds(float DeltaSeconds, bool bSteady)
+{
+	if (USoundSubsystem* Sounds = GetWorld()->GetSubsystem<USoundSubsystem>())
+	{
+		Sounds->SetLoop(TEXT("heartbeat_loop"), !IsDead() && ((bSteady && Breath < 0.8f) || Health < 35.f));
+		Sounds->SetLoop(TEXT("player_hurt_loop"), !IsDead() && !bSteady && Health < 50.f);
+	}
+	if (bSteady != bWasSteady && !IsDead())
+	{
+		PlaySound(bSteady ? TEXT("breath_hold") : Breath <= 0.f ? TEXT("breath_gasp") : TEXT("breath_release"));
+	}
+	bWasSteady = bSteady;
+
+	const UCharacterMovementComponent* Movement = GetCharacterMovement();
+	const float Speed = GetVelocity().Size2D();
+	if (IsDead() || !Movement->IsMovingOnGround() || Speed < 20.f)
+	{
+		SinceStep = 40.f; // the first step comes soon after setting off
+		return;
+	}
+	const bool bRunning = Speed > 250.f;
+	SinceStep += Speed * DeltaSeconds;
+	if (SinceStep >= (Movement->IsCrouching() ? 65.f : bRunning ? 125.f : 80.f))
+	{
+		SinceStep = 0.f;
+		PlaySound(Movement->IsCrouching() ? TEXT("foot_crouch_grass") : bRunning ? TEXT("foot_run_grass") : TEXT("foot_walk_grass"));
+		if (bRunning && ++Steps % 2 == 0)
+		{
+			PlaySound(TEXT("gear_run"));
+		}
+	}
+}
+
+void ASniperCharacter::OnStartCrouch(float HalfHeightAdjust, float ScaledHalfHeightAdjust)
+{
+	Super::OnStartCrouch(HalfHeightAdjust, ScaledHalfHeightAdjust);
+	PlaySound(TEXT("body_crouch"));
+}
+
+void ASniperCharacter::OnEndCrouch(float HalfHeightAdjust, float ScaledHalfHeightAdjust)
+{
+	Super::OnEndCrouch(HalfHeightAdjust, ScaledHalfHeightAdjust);
+	PlaySound(TEXT("body_stand"));
+}
+
 void ASniperCharacter::Tick(float DeltaSeconds)
 {
 	Super::Tick(DeltaSeconds);
@@ -256,6 +312,7 @@ void ASniperCharacter::Tick(float DeltaSeconds)
 	{
 		bHoldingBreath = false; // out of air: the key must be pressed again
 	}
+	UpdateSounds(DeltaSeconds, bSteady && bHoldingBreath);
 
 	if (!IsDead() && GetSecondsSinceHit() > RecoveryDelay)
 	{
@@ -444,24 +501,38 @@ void ASniperCharacter::Zoom(const FInputActionValue& Value)
 {
 	if (bScoped)
 	{
+		const float Before = Magnification;
 		Magnification = FMath::Clamp(
 			Magnification * FMath::Pow(1.15f, Value.Get<float>()), MinMagnification, MaxMagnification);
+		const double Now = GetWorld()->GetTimeSeconds();
+		if (Magnification != Before && Now > LastZoomSound + 0.12)
+		{
+			LastZoomSound = Now;
+			PlaySound(TEXT("scope_zoom"));
+		}
 	}
 }
 
 void ASniperCharacter::Elevation(const FInputActionValue& Value)
 {
 	Rifle->AdjustTurrets(Value.Get<float>() > 0.f ? 1 : -1, 0);
+	PlaySound(TEXT("scope_turret_click"));
 }
 
 void ASniperCharacter::Windage(const FInputActionValue& Value)
 {
 	Rifle->AdjustTurrets(0, Value.Get<float>() > 0.f ? 1 : -1);
+	PlaySound(TEXT("scope_turret_click"));
 }
 
 void ASniperCharacter::ChangeZero(const FInputActionValue& Value)
 {
-	Rifle->SetZeroRange(Rifle->GetZeroRange() + (Value.Get<float>() > 0.f ? 100.0 : -100.0));
+	const double Before = Rifle->GetZeroRange();
+	Rifle->SetZeroRange(Before + (Value.Get<float>() > 0.f ? 100.0 : -100.0));
+	if (Rifle->GetZeroRange() != Before)
+	{
+		PlaySound(TEXT("scope_zero_change"));
+	}
 }
 
 void ASniperCharacter::Fire()
@@ -469,16 +540,28 @@ void ASniperCharacter::Fire()
 	if (Rifle->Fire(GetPawnViewLocation(), SightRotation))
 	{
 		Recoil += RecoilDegrees;
+		PlaySound(TEXT("rifle_fire"));
+		PlaySound(TEXT("rifle_bolt"), 0.3f);
+		PlaySound(TEXT("rifle_casing_ground"), 1.2f);
+	}
+	else if (Rifle->GetRounds() == 0 && !Rifle->IsReloading())
+	{
+		PlaySound(TEXT("rifle_dry_fire"));
 	}
 }
 
 void ASniperCharacter::StartScope()
 {
 	bScoped = true;
+	PlaySound(TEXT("scope_raise"));
 }
 
 void ASniperCharacter::StopScope()
 {
+	if (bScoped)
+	{
+		PlaySound(TEXT("scope_lower"));
+	}
 	bScoped = false;
 }
 
@@ -494,7 +577,12 @@ void ASniperCharacter::StopHoldBreath()
 
 void ASniperCharacter::Reload()
 {
+	const bool bWasReloading = Rifle->IsReloading();
 	Rifle->Reload();
+	if (Rifle->IsReloading() && !bWasReloading)
+	{
+		PlaySound(TEXT("rifle_reload"));
+	}
 }
 
 void ASniperCharacter::ToggleCrouch()

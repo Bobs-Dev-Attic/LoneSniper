@@ -37,7 +37,7 @@ Enter `ls.DrawBallistics 1` in the console (`~`) to see bullet paths.
 | `Source/LoneSniper/Range` | Test range and its game mode |
 | `Source/LoneSniper/Enemy` | Enemy behaviour, hit zones, animation blending and ragdoll |
 | `Content/Python` | Editor script that connects a character to the enemy |
-| `Audio` | List of the sounds the game needs, as prompts for a ComfyUI text-to-sound workflow |
+| `Audio` | Prompts for the sounds (`lonesniper-sounds.csv`, for a ComfyUI text-to-sound workflow), the takes and cuts in use (`takes.csv`) and the tool that applies them |
 | `Tests` | Tests that run without Unreal |
 
 ## Fighting the enemies
@@ -81,6 +81,18 @@ import setup_player; setup_player.run("C:/path/Character.fbx", "C:/path/clips")
 The clips are optional: the code puts the hands on the rifle, leans the back and bends the knees. Name them
 `Rifle Aiming Idle`, `Rifle Run`, `Rifle Walk Back`, `Rifle Strafe Left`, `Rifle Strafe Right`,
 `Idle Crouching` and `Crouch Walk`. Run the same line again after adding more.
+
+## Sounds
+
+`Content/Audio/DA_Sounds` lists every sound with its volume and takes; change the volumes there.
+The game plays them by the names in `Audio/lonesniper-sounds.csv`. To replace the takes:
+
+1. Run `python Audio/prepare_sounds.py C:/path/to/takes Saved/Sounds` (needs numpy and ffmpeg). It cuts and
+   levels the takes named in `Audio/takes.csv` and makes the loops.
+2. In the Output Log's **Python** box enter
+   `import setup_sounds; setup_sounds.run("C:/path/to/LoneSniper/Saved/Sounds")`.
+
+`python Tests/Editor/test_setup_sounds.py` checks that the lists and the code use the same names.
 
 ## Ballistics
 

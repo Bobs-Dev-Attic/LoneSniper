@@ -32,6 +32,8 @@ public:
 	virtual FVector GetPawnViewLocation() const override;
 	virtual float TakeDamage(float Damage, const FDamageEvent& Event, AController* EventInstigator, AActor* Causer) override;
 	virtual void SetupPlayerInputComponent(UInputComponent* PlayerInputComponent) override;
+	virtual void OnStartCrouch(float HalfHeightAdjust, float ScaledHalfHeightAdjust) override;
+	virtual void OnEndCrouch(float HalfHeightAdjust, float ScaledHalfHeightAdjust) override;
 
 	const USniperRifleComponent* GetRifle() const { return Rifle; }
 	const UCameraComponent* GetCamera() const { return Camera; }
@@ -136,6 +138,8 @@ private:
 	void UpdateCamera(float DeltaSeconds);
 	void ApplyAppearance();
 	void UpdateBody(float DeltaSeconds);
+	void PlaySound(const TCHAR* Id, float DelaySeconds = 0.f) const;
+	void UpdateSounds(float DeltaSeconds, bool bSteady);
 
 	UPROPERTY(Transient)
 	TObjectPtr<UPlayerCharacterData> Data;
@@ -170,4 +174,8 @@ private:
 	float InverseAimDistance = 0.f; // 1/cm
 	bool bScoped = false; // the button is held
 	bool bHoldingBreath = false;
+	bool bWasSteady = false;
+	float SinceStep = 0.f; // cm
+	int32 Steps = 0;
+	double LastZoomSound = -1000.0;
 };

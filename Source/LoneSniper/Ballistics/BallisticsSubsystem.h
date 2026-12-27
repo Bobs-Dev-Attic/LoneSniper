@@ -44,9 +44,16 @@ struct FBulletImpact
 
 	UPROPERTY(BlueprintReadOnly, Category = "Ballistics")
 	bool bRicocheted = false;
+
+	/** From UBallisticPhysicalMaterial. */
+	UPROPERTY(BlueprintReadOnly, Category = "Ballistics")
+	FName Surface = TEXT("concrete");
 };
 
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FOnBulletImpact, const FBulletImpact&, Impact);
+
+/** Speed in m/s. */
+DECLARE_DYNAMIC_MULTICAST_DELEGATE_TwoParams(FOnBulletPass, const FVector&, Location, double, Speed);
 
 /** Owns the weather and simulates every bullet in flight at a fixed time step. */
 UCLASS()
@@ -75,6 +82,10 @@ public:
 	UPROPERTY(BlueprintAssignable, Category = "Ballistics")
 	FOnBulletImpact OnBulletImpact;
 
+	/** Someone else's bullet flew past the player; Location is its closest point. */
+	UPROPERTY(BlueprintAssignable, Category = "Ballistics")
+	FOnBulletPass OnBulletPass;
+
 	virtual void Tick(float DeltaTime) override;
 	virtual TStatId GetStatId() const override;
 
@@ -91,11 +102,13 @@ private:
 		double DamagePerJoule = 0.0;
 		double PendingTime = 0.0;
 		int32 Impacts = 0;
+		bool bPassedPlayer = false;
 	};
 
 	/** Both return false once the bullet is finished. */
 	bool Simulate(FBullet& Bullet);
 	bool HandleHit(FBullet& Bullet, const FHitResult& Hit);
+	void CheckPass(FBullet& Bullet, const FVector& Start, const FVector& End) const;
 
 	TArray<FBullet> Bullets;
 	Ballistics::Environment Environment;
