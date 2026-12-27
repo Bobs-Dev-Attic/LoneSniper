@@ -53,6 +53,9 @@ class LONESNIPER_API AShootingRange : public AActor
 public:
 	AShootingRange();
 
+	/** What the player must be able to see from the start: metres ahead and to the right. */
+	static TArray<FVector2D> GetPlacesInView();
+
 	/** Direction the air moves, m/s. */
 	UPROPERTY(EditAnywhere, Category = "Range")
 	FVector Wind = FVector(0.0, 3.0, 0.0);

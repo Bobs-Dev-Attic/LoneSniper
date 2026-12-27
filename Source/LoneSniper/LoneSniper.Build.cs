@@ -12,7 +12,7 @@ public class LoneSniper : ModuleRules
 		});
 		if (Target.bBuildEditor)
 		{
-			PrivateDependencyModuleNames.AddRange(new string[] { "UnrealEd", "AssetRegistry" }); // TerrainBuilder
+			PrivateDependencyModuleNames.AddRange(new string[] { "UnrealEd", "AssetRegistry", "MeshDescription" }); // TerrainBuilder
 		}
 	}
 }

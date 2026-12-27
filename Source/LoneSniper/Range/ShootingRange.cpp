@@ -18,6 +18,22 @@
 #include "Range/ExplodingBarrel.h"
 #include "UObject/ConstructorHelpers.h"
 
+namespace
+{
+// Metres. Terrain/make_heightmap.py checks that the hills hide none of these.
+struct FTarget
+{
+	double Distance, Side, Size;
+};
+constexpr FTarget Targets[] = {{100, -3, 0.3}, {200, 3, 0.4}, {300, -8, 0.5}, {500, 10, 0.75}, {800, -20, 1.0}, {1000, 22, 1.2}};
+
+struct FEnemy
+{
+	double Distance, From, To, Wall; // patrols between two points and hides behind the wall
+};
+constexpr FEnemy Enemies[] = {{150, -16, -8, -20}, {320, 14, 26, 32}, {450, -45, -28, -52}};
+}
+
 ARangeBlock::ARangeBlock()
 {
 	static ConstructorHelpers::FObjectFinder<UStaticMesh> Cube(TEXT("/Engine/BasicShapes/Cube.Cube"));
@@ -133,12 +149,7 @@ void AShootingRange::BeginPlay()
 	};
 
 	const FLinearColor Steel(0.8f, 0.8f, 0.8f);
-	struct FTarget
-	{
-		double Distance, Side, Size;
-	};
-	for (const FTarget& T : {FTarget{100, -3, 0.3}, FTarget{200, 3, 0.4}, FTarget{300, -8, 0.5}, FTarget{500, 10, 0.75},
-			 FTarget{800, -20, 1.0}, FTarget{1000, 22, 1.2}})
+	for (const FTarget& T : Targets)
 	{
 		Stand(*FString::Printf(TEXT("Steel_%.0fm"), T.Distance), T.Distance, T.Side, 1.5 - T.Size / 2.0,
 			FVector(0.02, T.Size, T.Size), Steel, Armour);
@@ -157,11 +168,7 @@ void AShootingRange::BeginPlay()
 	Stand(TEXT("TallWall"), 1.5, 2.5, -0.6, FVector(0.3, 2.0, 2.8),
 		FLinearColor(0.35f, 0.35f, 0.33f), Concrete);
 
-	struct FEnemy
-	{
-		double Distance, From, To, Wall;
-	};
-	for (const FEnemy& E : {FEnemy{150, -16, -8, -20}, FEnemy{320, 14, 26, 32}, FEnemy{450, -45, -28, -52}})
+	for (const FEnemy& E : Enemies)
 	{
 		Stand(*FString::Printf(TEXT("Wall_%.0fm"), E.Distance), E.Distance, E.Wall, -0.8,
 			FVector(0.3, 2.5, 2.05), FLinearColor(0.35f, 0.35f, 0.33f), Concrete);
@@ -196,6 +203,25 @@ void AShootingRange::BeginPlay()
 	{
 		Subsystem->SetWind(Wind);
 	}
+}
+
+TArray<FVector2D> AShootingRange::GetPlacesInView()
+{
+	TArray<FVector2D> Places = {FVector2D(50.0, 0.0)};
+	for (const FTarget& T : Targets)
+	{
+		Places.Emplace(T.Distance, T.Side);
+	}
+	for (const FEnemy& E : Enemies)
+	{
+		const double Low = FMath::Min3(E.From, E.To, E.Wall) - 2.0;
+		const double High = FMath::Max3(E.From, E.To, E.Wall) + 2.0;
+		for (double Side = Low; Side <= High; Side += 3.0)
+		{
+			Places.Emplace(E.Distance, Side);
+		}
+	}
+	return Places;
 }
 
 double AShootingRange::FindGround(double X, double Y) const

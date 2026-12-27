@@ -5,11 +5,16 @@
 #if WITH_EDITOR
 #include "AssetRegistry/AssetRegistryModule.h"
 #include "Editor.h"
+#include "Engine/StaticMesh.h"
+#include "EngineUtils.h"
 #include "GameFramework/PlayerStart.h"
 #include "Landscape.h"
 #include "LandscapeInfo.h"
+#include "MeshDescription.h"
 #include "Misc/FileHelper.h"
 #include "Misc/PackageName.h"
+#include "PhysicsEngine/BodySetup.h"
+#include "Range/Nature.h"
 #include "Range/ShootingRange.h"
 #endif
 
@@ -75,6 +80,71 @@ bool UTerrainBuilder::BuildLevel(const FString& HeightFile, UMaterialInterface* 
 	Range->SetActorLabel(TEXT("ShootingRange"));
 	APlayerStart* Start = World->SpawnActor<APlayerStart>(FVector(0.0, 0.0, PlayerHeight + 100.0), FRotator::ZeroRotator);
 	Start->SetActorLabel(TEXT("PlayerStart"));
+	return true;
+#else
+	return false;
+#endif
+}
+
+void UTerrainBuilder::PrepareProp(UStaticMesh* Mesh, bool bRock)
+{
+#if WITH_EDITOR
+	Mesh->Modify();
+	FMeshNaniteSettings Nanite = Mesh->GetNaniteSettings();
+	Nanite.bEnabled = true;
+	Nanite.ShapePreservation = bRock ? ENaniteShapePreservation::None : ENaniteShapePreservation::PreserveArea; // keeps thin blades visible far away
+	Mesh->SetNaniteSettings(Nanite);
+	Mesh->CreateBodySetup();
+	UBodySetup* Body = Mesh->GetBodySetup();
+	Body->Modify();
+	Body->RemoveSimpleCollision();
+	if (bRock)
+	{
+		FKConvexElem Hull;
+		const FMeshDescription* Shape = Mesh->GetMeshDescription(0);
+		const TVertexAttributesConstRef<FVector3f> Points = Shape->GetVertexPositions();
+		// The outermost point in each of many directions.
+		TSet<int32> Corners;
+		constexpr int32 Directions = 60;
+		for (int32 Index = 0; Index < Directions; ++Index)
+		{
+			const double Z = 1.0 - 2.0 * (Index + 0.5) / Directions;
+			const double Angle = Index * 2.399963; // golden angle: evenly spread over a sphere
+			const FVector3f Direction(FMath::Sqrt(1.0 - Z * Z) * FMath::Cos(Angle), FMath::Sqrt(1.0 - Z * Z) * FMath::Sin(Angle), Z);
+			FVertexID Best = INDEX_NONE;
+			for (const FVertexID Vertex : Shape->Vertices().GetElementIDs())
+			{
+				if (Best == INDEX_NONE || (Points[Vertex] | Direction) > (Points[Best] | Direction))
+				{
+					Best = Vertex;
+				}
+			}
+			Corners.Add(Best.GetValue());
+		}
+		for (const int32 Corner : Corners)
+		{
+			Hull.VertexData.Add(FVector(Points[FVertexID(Corner)]));
+		}
+		Hull.UpdateElemBox();
+		Body->AggGeom.ConvexElems.Add(Hull);
+	}
+	Body->InvalidatePhysicsData();
+	Body->CreatePhysicsMeshes();
+	Mesh->PostEditChange();
+	Mesh->MarkPackageDirty();
+#endif
+}
+
+bool UTerrainBuilder::AddNature()
+{
+#if WITH_EDITOR
+	UWorld* World = GEditor ? GEditor->GetEditorWorldContext().World() : nullptr;
+	if (!World || TActorIterator<ANature>(World))
+	{
+		return false;
+	}
+	World->SpawnActor<ANature>()->SetActorLabel(TEXT("Nature"));
+	World->MarkPackageDirty();
 	return true;
 #else
 	return false;

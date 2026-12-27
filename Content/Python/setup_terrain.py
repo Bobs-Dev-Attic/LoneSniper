@@ -17,63 +17,88 @@ MAP = "/Game/Maps/Range"
 FOLDER = "/Game/Terrain"
 
 
+class Graph:
+    """Builds a material from nodes."""
+
+    def __init__(self, name):
+        self.lib = unreal.MaterialEditingLibrary
+        self.material = unreal.AssetToolsHelpers.get_asset_tools().create_asset(
+            name, FOLDER, unreal.Material, unreal.MaterialFactoryNew())
+
+    def node(self, kind, x, y, **values):
+        made = self.lib.create_material_expression(
+            self.material, getattr(unreal, "MaterialExpression" + kind), x, y)
+        for name, value in values.items():
+            made.set_editor_property(name, value)
+        return made
+
+    def link(self, source, target, pin, output=""):
+        if not self.lib.connect_material_expressions(source, output, target, pin):
+            raise RuntimeError(f"cannot connect {pin} of {target.get_name()}")
+
+    def output(self, source, name, pin=""):
+        if not self.lib.connect_material_property(source, pin, getattr(unreal.MaterialProperty, "MP_" + name)):
+            raise RuntimeError(f"cannot connect {name}")
+
+    def colour(self, name, r, g, b, y):
+        return self.node("VectorParameter", -1000, y, parameter_name=name,
+                         default_value=unreal.LinearColor(r, g, b, 1.0))
+
+    def patches(self, metres, levels, low, high, y):
+        """A 0..1 mask of irregular patches."""
+        noise = self.node("Noise", -1000, y, scale=0.01 / metres, levels=levels, output_min=0.0, output_max=1.0,
+                          noise_function=unreal.NoiseFunction.NOISEFUNCTION_GRADIENT_TEX, turbulence=False)
+        step = self.node("SmoothStep", -700, y, const_min=low, const_max=high)
+        self.link(noise, step, "Value")
+        return step
+
+    def blend(self, a, b, mask, x, y):
+        return self.combine("LinearInterpolate", x, y, A=a, B=b, Alpha=mask)
+
+    def combine(self, kind, x, y, **inputs):
+        made = self.node(kind, x, y)
+        for pin, source in inputs.items():
+            self.link(source, made, pin)
+        return made
+
+    def flat(self, y):
+        """1 on level ground, 0 where it is too steep for grass: 30 to 40 degrees."""
+        up = self.node("ComponentMask", -700, y, r=False, g=False, b=True, a=False)
+        self.link(self.node("VertexNormalWS", -1000, y), up, "")
+        flat = self.node("SmoothStep", -500, y, const_min=0.76, const_max=0.86)
+        self.link(up, flat, "Value")
+        return flat
+
+    def soil(self, y):
+        return self.patches(9, 4, 0.62, 0.72, y)
+
+    def grass(self):
+        """Green with drier patches. The landscape and the blades of grass on it share this."""
+        return self.blend(self.colour("Grass", 0.045, 0.075, 0.018, -900),
+                          self.colour("DryGrass", 0.17, 0.14, 0.055, -700),
+                          self.patches(35, 4, 0.35, 0.65, -500), -500, -800)
+
+    def finish(self):
+        self.lib.recompile_material(self.material)
+        return self.material
+
+
 def _material():
     """Grass with drier and bare patches, and rock where it is steep. Needs no textures."""
     path = f"{FOLDER}/M_Terrain"
     if unreal.EditorAssetLibrary.does_asset_exist(path):
         return unreal.load_asset(path)
-    material = unreal.AssetToolsHelpers.get_asset_tools().create_asset(
-        "M_Terrain", FOLDER, unreal.Material, unreal.MaterialFactoryNew())
-    lib = unreal.MaterialEditingLibrary
-
-    def node(kind, x, y, **values):
-        made = lib.create_material_expression(material, getattr(unreal, "MaterialExpression" + kind), x, y)
-        for name, value in values.items():
-            made.set_editor_property(name, value)
-        return made
-
-    def link(source, target, pin, output=""):
-        if not lib.connect_material_expressions(source, output, target, pin):
-            raise RuntimeError(f"cannot connect {pin} of {target.get_name()}")
-
-    def colour(name, r, g, b, y):
-        return node("VectorParameter", -1000, y, parameter_name=name, default_value=unreal.LinearColor(r, g, b, 1.0))
-
-    def patches(metres, levels, low, high, y):
-        """A 0..1 mask of irregular patches."""
-        noise = node("Noise", -1000, y, scale=0.01 / metres, levels=levels, output_min=0.0, output_max=1.0,
-                     noise_function=unreal.NoiseFunction.NOISEFUNCTION_GRADIENT_TEX, turbulence=False)
-        step = node("SmoothStep", -700, y, const_min=low, const_max=high)
-        link(noise, step, "Value")
-        return step
-
-    def blend(a, b, mask, x, y):
-        made = node("LinearInterpolate", x, y)
-        link(a, made, "A")
-        link(b, made, "B")
-        link(mask, made, "Alpha")
-        return made
-
-    grass = blend(colour("Grass", 0.045, 0.075, 0.018, -900), colour("DryGrass", 0.17, 0.14, 0.055, -700),
-                  patches(35, 4, 0.35, 0.65, -500), -500, -800)
-    grass = blend(grass, colour("Soil", 0.09, 0.055, 0.03, -300), patches(9, 4, 0.62, 0.72, -100), -300, -600)
-    shade = blend(node("Constant", -700, 300, r=0.65), node("Constant", -700, 400, r=1.2),
-                  patches(0.5, 3, 0.2, 0.8, 100), -500, 300)
-    rock = blend(colour("Rock", 0.13, 0.12, 0.105, 500), colour("DarkRock", 0.05, 0.047, 0.043, 700),
-                 patches(4, 5, 0.3, 0.7, 900), -500, 600)
-    up = node("ComponentMask", -700, 1100, r=False, g=False, b=True, a=False)
-    link(node("VertexNormalWS", -1000, 1100), up, "")
-    flat = node("SmoothStep", -500, 1100, const_min=0.76, const_max=0.86)  # 40 to 30 degrees
-    link(up, flat, "Value")
-    ground = blend(rock, grass, flat, -200, 0)
-    final = node("Multiply", 0, 0)
-    link(ground, final, "A")
-    link(shade, final, "B")
-    lib.connect_material_property(final, "", unreal.MaterialProperty.MP_BASE_COLOR)
-    lib.connect_material_property(node("Constant", 0, 200, r=0.95), "", unreal.MaterialProperty.MP_ROUGHNESS)
-    lib.connect_material_property(node("Constant", 0, 300, r=0.2), "", unreal.MaterialProperty.MP_SPECULAR)
-    lib.recompile_material(material)
-    return material
+    g = Graph("M_Terrain")
+    grass = g.blend(g.grass(), g.colour("Soil", 0.09, 0.055, 0.03, -300), g.soil(-100), -300, -600)
+    shade = g.blend(g.node("Constant", -700, 300, r=0.65), g.node("Constant", -700, 400, r=1.2),
+                    g.patches(0.5, 3, 0.2, 0.8, 100), -500, 300)
+    rock = g.blend(g.colour("Rock", 0.13, 0.12, 0.105, 500), g.colour("DarkRock", 0.05, 0.047, 0.043, 700),
+                   g.patches(4, 5, 0.3, 0.7, 900), -500, 600)
+    ground = g.blend(rock, grass, g.flat(1100), -200, 0)
+    g.output(g.combine("Multiply", 0, 0, A=ground, B=shade), "BASE_COLOR")
+    g.output(g.node("Constant", 0, 200, r=0.95), "ROUGHNESS")
+    g.output(g.node("Constant", 0, 300, r=0.2), "SPECULAR")
+    return g.finish()
 
 
 def run(replace=False):

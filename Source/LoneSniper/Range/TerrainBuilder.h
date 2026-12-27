@@ -6,8 +6,9 @@
 
 class UMaterialInterface;
 class UPhysicalMaterial;
+class UStaticMesh;
 
-/** Editor only: does what Python cannot. Used by Content/Python/setup_terrain.py. */
+/** Editor only: does what Python cannot. Used by setup_terrain.py and setup_nature.py in Content/Python. */
 UCLASS()
 class LONESNIPER_API UTerrainBuilder : public UBlueprintFunctionLibrary
 {
@@ -21,4 +22,12 @@ public:
 	/** Fills the open level with a landscape, the range and a player start. False if the file is not usable. */
 	UFUNCTION(BlueprintCallable, Category = "Terrain")
 	static bool BuildLevel(const FString& HeightFile, UMaterialInterface* Material, UPhysicalMaterial* Dirt);
+
+	/** Turns on Nanite. Rocks also get a collision shape that follows them closely. */
+	UFUNCTION(BlueprintCallable, Category = "Terrain")
+	static void PrepareProp(UStaticMesh* Mesh, bool bRock);
+
+	/** Adds the trees and rocks to the open level. False if it already has them. */
+	UFUNCTION(BlueprintCallable, Category = "Terrain")
+	static bool AddNature();
 };

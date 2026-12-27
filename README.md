@@ -38,7 +38,7 @@ Enter `ls.DrawBallistics 1` in the console (`~`) to see bullet paths.
 | `Source/LoneSniper/Enemy` | Enemy behaviour, hit zones, animation blending and ragdoll |
 | `Content/Python` | Editor script that connects a character to the enemy |
 | `Audio` | Prompts for the sounds (`lonesniper-sounds.csv`, for a ComfyUI text-to-sound workflow), the takes and cuts in use (`takes.csv`) and the tool that applies them |
-| `Terrain` | Script that shapes the hills and checks that every target can be seen |
+| `Terrain` | Scripts that shape the hills, check that every target can be seen, and make the rock and grass models |
 | `Tests` | Tests that run without Unreal |
 
 ## Fighting the enemies
@@ -100,6 +100,22 @@ To start again from the script (this **deletes any sculpting** and anything else
 2. In the Output Log's **Python** box enter `import setup_terrain; setup_terrain.run(replace=True)`.
 
 The colours come from `Content/Terrain/M_Terrain`, which uses no textures.
+
+### Trees, rocks and grass
+
+The **Nature** actor in the map scatters trees, shrubs and rocks, and keeps them out of the player's view of
+the targets and enemies. Select it to change how many there are or the **Seed**, and press **Scatter** after
+sculpting. Nothing is saved in the map: they are placed again when it opens and when the game starts. Tree
+trunks and rocks stop people and slow or stop bullets; leaves do not.
+
+The tree and shrub models are samples from Unreal's own **Procedural Vegetation Editor** plugin (experimental in
+5.8), so they are not in this repository. Put other models in the actor's **Models** section to replace them.
+The short grass near the player is grown by the landscape: see `Content/Terrain/LG_Grass`.
+
+After building the terrain again, or to remake the rock and grass models:
+
+1. Run `python Terrain/make_props.py Saved/Terrain` (needs numpy).
+2. In the Output Log's **Python** box enter `import setup_nature; setup_nature.run()`.
 
 ## Sounds
 
