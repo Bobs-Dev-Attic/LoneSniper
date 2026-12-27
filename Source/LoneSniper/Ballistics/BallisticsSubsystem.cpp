@@ -10,6 +10,7 @@
 #include "GameFramework/PlayerController.h"
 #include "HAL/IConsoleManager.h"
 #include "Kismet/GameplayStatics.h"
+#include "LandscapeHeightfieldCollisionComponent.h"
 #include "LoneSniper.h"
 
 static TAutoConsoleVariable<int32> CVarDrawBallistics(
@@ -199,7 +200,8 @@ bool UBallisticsSubsystem::HandleHit(FBullet& Bullet, const FHitResult& Hit)
 		Bullet.State.Position = FromUnreal((Hit.ImpactPoint + Hit.ImpactNormal * 0.1) / CmPerMetre);
 		ExitSpeed = Deflected.Length();
 	}
-	else if (UPrimitiveComponent* Component = Hit.GetComponent())
+	else if (UPrimitiveComponent* Component = Hit.GetComponent();
+		Component && !Component->IsA<ULandscapeHeightfieldCollisionComponent>()) // which is only a surface; bullets stop in it
 	{
 		// Trace back towards the entry from the deepest point the bullet could reach.
 		// If that point is still inside the object, the bullet stops there. Gaps

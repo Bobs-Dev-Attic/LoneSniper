@@ -3,6 +3,7 @@
 #include "Ballistics/BallisticPhysicalMaterial.h"
 #include "Ballistics/BallisticsSubsystem.h"
 #include "Components/DirectionalLightComponent.h"
+#include "Components/ExponentialHeightFogComponent.h"
 #include "Components/SkyAtmosphereComponent.h"
 #include "Components/SkyLightComponent.h"
 #include "Components/StaticMeshComponent.h"
@@ -10,6 +11,8 @@
 #include "Engine/DamageEvents.h"
 #include "Engine/StaticMesh.h"
 #include "Engine/World.h"
+#include "EngineUtils.h"
+#include "LandscapeProxy.h"
 #include "Materials/MaterialInstanceDynamic.h"
 #include "Materials/MaterialInterface.h"
 #include "Range/ExplodingBarrel.h"
@@ -92,6 +95,11 @@ AShootingRange::AShootingRange()
 	SkyLight->SetupAttachment(RootComponent);
 	SkyLight->SetMobility(EComponentMobility::Movable);
 	SkyLight->bRealTimeCapture = true;
+
+	Fog = CreateDefaultSubobject<UExponentialHeightFogComponent>(TEXT("Fog"));
+	Fog->SetupAttachment(RootComponent);
+	Fog->FogDensity = 0.004f;
+	Fog->FogHeightFalloff = 0.02f;
 }
 
 void AShootingRange::BeginPlay()
@@ -111,10 +119,18 @@ void AShootingRange::BeginPlay()
 	UBallisticPhysicalMaterial* Wood = MakeMaterial(TEXT("wood"), 60.0, 500.0, 5.0);
 	UBallisticPhysicalMaterial* Armour = MakeMaterial(TEXT("steel"), 15000.0, 7850.0, 20.0);
 
-	// The ground's surface is 1 m below the origin, where the player starts.
-	const double Ground = -1.0;
-	AddBlock(TEXT("Ground"), FVector(600.0, 0.0, Ground - 5.0), FVector(1400.0, 300.0, 10.0),
-		FLinearColor(0.12f, 0.16f, 0.07f), Dirt);
+	if (!TActorIterator<ALandscapeProxy>(GetWorld()))
+	{
+		// The field's surface is 1 m below the origin, where the player starts.
+		AddBlock(TEXT("Ground"), FVector(600.0, 0.0, -6.0), FVector(1400.0, 300.0, 10.0),
+			FLinearColor(0.12f, 0.16f, 0.07f), Dirt);
+	}
+	// Bottom is above the ground. Walls reach below it, for slopes.
+	auto Stand = [&](const TCHAR* Name, double X, double Y, double Bottom, const FVector& Size,
+		const FLinearColor& Colour, UBallisticPhysicalMaterial* Material)
+	{
+		AddBlock(Name, FVector(X, Y, FindGround(X, Y) + Bottom + Size.Z / 2.0), Size, Colour, Material);
+	};
 
 	const FLinearColor Steel(0.8f, 0.8f, 0.8f);
 	struct FTarget
@@ -124,21 +140,21 @@ void AShootingRange::BeginPlay()
 	for (const FTarget& T : {FTarget{100, -3, 0.3}, FTarget{200, 3, 0.4}, FTarget{300, -8, 0.5}, FTarget{500, 10, 0.75},
 			 FTarget{800, -20, 1.0}, FTarget{1000, 22, 1.2}})
 	{
-		AddBlock(*FString::Printf(TEXT("Steel_%.0fm"), T.Distance), FVector(T.Distance, T.Side, Ground + 1.5),
+		Stand(*FString::Printf(TEXT("Steel_%.0fm"), T.Distance), T.Distance, T.Side, 1.5 - T.Size / 2.0,
 			FVector(0.02, T.Size, T.Size), Steel, Armour);
 	}
 
 	// Shoot through the 10 cm board to hit the plate behind it.
-	AddBlock(TEXT("WoodBoard"), FVector(50.0, 0.0, Ground + 1.0), FVector(0.1, 0.8, 0.8),
+	Stand(TEXT("WoodBoard"), 50.0, 0.0, 0.9, FVector(0.1, 0.8, 0.8),
 		FLinearColor(0.35f, 0.18f, 0.06f), Wood);
-	AddBlock(TEXT("Steel_BehindBoard"), FVector(52.0, 0.0, Ground + 1.0), FVector(0.02, 1.2, 1.2), Steel, Armour);
+	Stand(TEXT("Steel_BehindBoard"), 52.0, 0.0, 0.7, FVector(0.02, 1.2, 1.2), Steel, Armour);
 
 	// Each enemy walks between two points and has a concrete wall to hide behind.
 	UBallisticPhysicalMaterial* Concrete = MakeMaterial(TEXT("concrete"), 650.0, 2300.0, 10.0);
 	// Cover for the player: a low wall to shoot over and a tall one to hide behind.
-	AddBlock(TEXT("LowWall"), FVector(1.5, 0.0, Ground + 0.45), FVector(0.3, 3.0, 0.9),
+	Stand(TEXT("LowWall"), 1.5, 0.0, -0.6, FVector(0.3, 3.0, 1.5),
 		FLinearColor(0.35f, 0.35f, 0.33f), Concrete);
-	AddBlock(TEXT("TallWall"), FVector(1.5, 2.5, Ground + 1.1), FVector(0.3, 2.0, 2.2),
+	Stand(TEXT("TallWall"), 1.5, 2.5, -0.6, FVector(0.3, 2.0, 2.8),
 		FLinearColor(0.35f, 0.35f, 0.33f), Concrete);
 
 	struct FEnemy
@@ -147,12 +163,13 @@ void AShootingRange::BeginPlay()
 	};
 	for (const FEnemy& E : {FEnemy{150, -16, -8, -20}, FEnemy{320, 14, 26, 32}, FEnemy{450, -45, -28, -52}})
 	{
-		AddBlock(*FString::Printf(TEXT("Wall_%.0fm"), E.Distance), FVector(E.Distance, E.Wall, Ground + 0.625),
-			FVector(0.3, 2.5, 1.25), FLinearColor(0.35f, 0.35f, 0.33f), Concrete);
+		Stand(*FString::Printf(TEXT("Wall_%.0fm"), E.Distance), E.Distance, E.Wall, -0.8,
+			FVector(0.3, 2.5, 2.05), FLinearColor(0.35f, 0.35f, 0.33f), Concrete);
 
 		auto OnGround = [&](double Behind, double Side)
 		{
-			return GetActorLocation() + FVector(E.Distance + Behind, Side, Ground + 0.95) * 100.0;
+			const double X = E.Distance + Behind;
+			return GetActorLocation() + FVector(X, Side, FindGround(X, Side) + 0.95) * 100.0;
 		};
 		FActorSpawnParameters Params;
 		Params.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
@@ -179,6 +196,22 @@ void AShootingRange::BeginPlay()
 	{
 		Subsystem->SetWind(Wind);
 	}
+}
+
+double AShootingRange::FindGround(double X, double Y) const
+{
+	const FVector Point = GetActorLocation() + FVector(X, Y, 0.0) * 100.0;
+	TArray<FHitResult> Hits;
+	GetWorld()->LineTraceMultiByObjectType(Hits, Point + FVector(0.0, 0.0, 50000.0), Point - FVector(0.0, 0.0, 50000.0),
+		FCollisionObjectQueryParams(ECC_WorldStatic));
+	for (const FHitResult& Hit : Hits)
+	{
+		if (Cast<ALandscapeProxy>(Hit.GetActor()))
+		{
+			return (Hit.ImpactPoint.Z - GetActorLocation().Z) / 100.0;
+		}
+	}
+	return -1.0; // the flat field
 }
 
 ARangeBlock* AShootingRange::AddBlock(const TCHAR* Name, const FVector& CentreMetres, const FVector& SizeMetres,

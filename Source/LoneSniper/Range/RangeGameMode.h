@@ -4,7 +4,7 @@
 #include "GameFramework/GameModeBase.h"
 #include "RangeGameMode.generated.h"
 
-/** Spawns the test range. Use another game mode for real missions. */
+/** Spawns the test range if the level has none. Use another game mode for real missions. */
 UCLASS()
 class LONESNIPER_API ARangeGameMode : public AGameModeBase
 {

@@ -8,7 +8,7 @@ Realistic single-player sniper game for PC. Unreal Engine 5, C++.
 2. Clone the repository. If your engine is not 5.8, right-click `LoneSniper.uproject` > **Switch Unreal Engine version**.
 3. Right-click `LoneSniper.uproject` > **Generate Visual Studio project files**.
 4. Open the solution, select **Development Editor / Win64**, and build.
-5. Open the project and press **Play**. The test range is spawned from C++, so the editor viewport is empty until then.
+5. Open the project and press **Play**. The terrain is in the map `Content/Maps/Range`; targets, walls, enemies and barrels appear when the game starts.
 
 ## Controls
 
@@ -38,6 +38,7 @@ Enter `ls.DrawBallistics 1` in the console (`~`) to see bullet paths.
 | `Source/LoneSniper/Enemy` | Enemy behaviour, hit zones, animation blending and ragdoll |
 | `Content/Python` | Editor script that connects a character to the enemy |
 | `Audio` | Prompts for the sounds (`lonesniper-sounds.csv`, for a ComfyUI text-to-sound workflow), the takes and cuts in use (`takes.csv`) and the tool that applies them |
+| `Terrain` | Script that shapes the hills and checks that every target can be seen |
 | `Tests` | Tests that run without Unreal |
 
 ## Fighting the enemies
@@ -84,6 +85,19 @@ import setup_player; setup_player.run("C:/path/Character.fbx", "C:/path/clips")
 The clips are optional: the code puts the hands on the rifle, leans the back and bends the knees. Name them
 `Rifle Aiming Idle`, `Rifle Run`, `Rifle Walk Back`, `Rifle Strafe Left`, `Rifle Strafe Right`,
 `Idle Crouching` and `Crouch Walk`. Run the same line again after adding more.
+
+## Terrain
+
+`Content/Maps/Range` holds a 2 x 2 km Unreal Landscape. Reshape it with **Landscape** mode (Shift+2) > **Sculpt**.
+Targets, walls, enemies and barrels are placed on whatever ground they find, so they follow your changes.
+Keep the valley straight ahead of the player open, or hills will hide the targets.
+
+To start again from the script (this **deletes any sculpting** and anything else added to the map):
+
+1. Run `python Terrain/make_heightmap.py Saved/Terrain/heights.r16` (needs numpy).
+2. In the Output Log's **Python** box enter `import setup_terrain; setup_terrain.run(replace=True)`.
+
+The colours come from `Content/Terrain/M_Terrain`, which uses no textures.
 
 ## Sounds
 

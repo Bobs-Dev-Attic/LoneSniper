@@ -6,6 +6,7 @@
 
 class UBallisticPhysicalMaterial;
 class UDirectionalLightComponent;
+class UExponentialHeightFogComponent;
 class UMaterialInterface;
 class USkyAtmosphereComponent;
 class USkyLightComponent;
@@ -40,7 +41,10 @@ private:
 	TArray<TObjectPtr<UStaticMeshComponent>> Holes;
 };
 
-/** Test range built from engine shapes, facing +X: steel from 100 to 1000 m and a wood board. */
+/**
+ * Test range built from engine shapes, facing +X: steel from 100 to 1000 m and a wood board.
+ * Everything stands on the level's landscape, or on a flat field if there is none.
+ */
 UCLASS()
 class LONESNIPER_API AShootingRange : public AActor
 {
@@ -57,6 +61,9 @@ protected:
 	virtual void BeginPlay() override;
 
 private:
+	/** Height of the ground above this actor, metres. */
+	double FindGround(double X, double Y) const;
+
 	ARangeBlock* AddBlock(const TCHAR* Name, const FVector& CentreMetres, const FVector& SizeMetres,
 		const FLinearColor& Colour, UBallisticPhysicalMaterial* Material);
 
@@ -68,4 +75,8 @@ private:
 
 	UPROPERTY(VisibleAnywhere, Category = "Range")
 	TObjectPtr<USkyAtmosphereComponent> Atmosphere;
+
+	/** Haze, which also hides the edge of the terrain. */
+	UPROPERTY(VisibleAnywhere, Category = "Range")
+	TObjectPtr<UExponentialHeightFogComponent> Fog;
 };
