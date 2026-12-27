@@ -47,6 +47,9 @@ firing one to three shots. Their aim improves while you stay put and resets when
 within 3 m makes them duck. Health recovers after 6 seconds without a hit; when killed, the range restarts.
 Stand behind the tall wall to the right to be safe.
 
+Red barrels explode when shot. The blast kills up to about 6 m away, wounds up to 9 m, throws bodies and
+sets off other barrels; walls shield whoever is behind them. Damage and radius are set in `ExplodingBarrel.h`.
+
 ## Enemy character
 
 Enemies are simple dummies until `/Game/Enemies/DA_Enemy` exists. To create it:
@@ -93,6 +96,9 @@ The game plays them by the names in `Audio/lonesniper-sounds.csv`. To replace th
    `import setup_sounds; setup_sounds.run("C:/path/to/LoneSniper/Saved/Sounds")`.
 
 `python Tests/Editor/test_setup_sounds.py` checks that the lists and the code use the same names.
+
+The barrel's explosion borrows other sounds for now. `Audio/lonesniper-sounds-explosion.csv` has the prompts
+for its own.
 
 ## Ballistics
 

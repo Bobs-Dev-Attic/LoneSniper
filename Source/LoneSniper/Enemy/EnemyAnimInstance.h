@@ -50,6 +50,9 @@ public:
 	 */
 	static void StartRagdoll(USkeletalMeshComponent& Mesh);
 
+	/** Throws a ragdoll away from a blast, tumbling as one piece so the joints are not strained. Strength is 0..1. */
+	static void ThrowRagdoll(USkeletalMeshComponent& Mesh, const FVector& Blast, float Strength);
+
 	/** Does nothing if the clip is already playing. */
 	void PlayLoop(UAnimSequence* Clip, float BlendSeconds = 0.25f);
 

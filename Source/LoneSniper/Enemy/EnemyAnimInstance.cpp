@@ -199,6 +199,26 @@ void UEnemyAnimInstance::StartRagdoll(USkeletalMeshComponent& Mesh)
 	Mesh.WakeAllRigidBodies();
 }
 
+void UEnemyAnimInstance::ThrowRagdoll(USkeletalMeshComponent& Mesh, const FVector& Blast, float Strength)
+{
+	const FVector Centre = Mesh.Bounds.Origin;
+	const FVector Away = (Centre - Blast).GetSafeNormal2D(UE_SMALL_NUMBER, FVector::ForwardVector);
+	const float Speed = FMath::Lerp(200.f, 750.f, Strength); // cm/s
+	const FVector Velocity = Away * Speed + FVector(0.0, 0.0, Speed * 0.75);
+	// The feet are blown out from under the body, or over its head.
+	const FVector Spin = FVector::CrossProduct(FVector::UpVector, Away) * FMath::FRandRange(-3.f, 3.f)
+		+ FVector::UpVector * FMath::FRandRange(-2.f, 2.f); // rad/s
+	for (FBodyInstance* Part : Mesh.Bodies)
+	{
+		if (Part && Part->IsInstanceSimulatingPhysics())
+		{
+			const FVector Arm = Part->GetUnrealWorldTransform().GetLocation() - Centre;
+			Part->SetLinearVelocity(Velocity + FVector::CrossProduct(Spin, Arm), false);
+			Part->SetAngularVelocityInRadians(Spin, false);
+		}
+	}
+}
+
 void UEnemyAnimInstance::PlayLoop(UAnimSequence* Clip, float BlendSeconds)
 {
 	if (!Clip || Clip == Current)

@@ -12,6 +12,7 @@
 #include "Engine/World.h"
 #include "Materials/MaterialInstanceDynamic.h"
 #include "Materials/MaterialInterface.h"
+#include "Range/ExplodingBarrel.h"
 #include "UObject/ConstructorHelpers.h"
 
 ARangeBlock::ARangeBlock()
@@ -159,6 +160,18 @@ void AShootingRange::BeginPlay()
 				OnGround(0.0, E.From), FRotator(0.0, 90.0, 0.0), Params))
 		{
 			Enemy->SetRoute({OnGround(0.0, E.To), OnGround(0.0, E.From)}, OnGround(1.2, E.Wall));
+		}
+
+		// One barrel behind the patrol, and one that can be seen past the wall.
+		const double Middle = (E.From + E.To) / 2.0;
+		for (const FVector2D& Spot : {FVector2D(2.0, Middle), FVector2D(2.5, E.Wall + FMath::Sign(Middle - E.Wall) * 2.2)})
+		{
+			AExplodingBarrel* Barrel = GetWorld()->SpawnActor<AExplodingBarrel>(
+				OnGround(Spot.X, Spot.Y) - FVector(0.0, 0.0, 51.0), FRotator::ZeroRotator, Params);
+			if (Barrel)
+			{
+				Barrel->Setup(Armour);
+			}
 		}
 	}
 

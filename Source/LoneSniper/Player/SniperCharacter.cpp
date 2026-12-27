@@ -8,6 +8,7 @@
 #include "Components/SkeletalMeshComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "Enemy/EnemyAnimInstance.h"
+#include "Engine/DamageEvents.h"
 #include "Engine/LocalPlayer.h"
 #include "Engine/SkeletalMesh.h"
 #include "Engine/StaticMesh.h"
@@ -235,6 +236,10 @@ float ASniperCharacter::TakeDamage(float Damage, const FDamageEvent& Event, ACon
 		{
 			RiflePivot->AttachToComponent(GetMesh(), FAttachmentTransformRules::KeepWorldTransform, HandBones[1]);
 			UEnemyAnimInstance::StartRagdoll(*GetMesh());
+			if (Event.IsOfType(FRadialDamageEvent::ClassID))
+			{
+				UEnemyAnimInstance::ThrowRagdoll(*GetMesh(), static_cast<const FRadialDamageEvent&>(Event).Origin, 0.7f);
+			}
 		}
 		GetWorldTimerManager().SetTimer(RestartTimer, this, &ASniperCharacter::RestartAfterDeath, RestartDelay, false);
 	}

@@ -104,6 +104,8 @@ private:
 	void HoldRifleInHands(bool bAiming, const FRotator& AimDirection, float DeltaSeconds);
 	FVector GetFiringPoint() const;
 	void Die(EHitZone Zone, const FVector& ShotDirection);
+	void StopActing();
+	void TakeBlast(float Damage, float Strength, const FVector& Origin);
 	UAnimSequence* PickDeath(EHitZone Zone, const FVector& ShotDirection) const;
 	void UpdateDeath();
 	void GoLimp();

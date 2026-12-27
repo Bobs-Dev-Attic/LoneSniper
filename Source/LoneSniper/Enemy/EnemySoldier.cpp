@@ -520,6 +520,11 @@ float AEnemySoldier::TakeDamage(float Damage, const FDamageEvent& Event, AContro
 		return 0.f; // no friendly fire
 	}
 	const float Base = Super::TakeDamage(Damage, Event, EventInstigator, Causer);
+	if (Event.IsOfType(FRadialDamageEvent::ClassID))
+	{
+		TakeBlast(Base, Base / Damage, static_cast<const FRadialDamageEvent&>(Event).Origin);
+		return Base;
+	}
 	if (!Event.IsOfType(FPointDamageEvent::ClassID))
 	{
 		return Base;
@@ -565,6 +570,38 @@ float AEnemySoldier::TakeDamage(float Damage, const FDamageEvent& Event, AContro
 	return Applied;
 }
 
+void AEnemySoldier::TakeBlast(float Damage, float Strength, const FVector& Origin)
+{
+	const bool bWasAlive = State != EEnemyState::Dead;
+	Health -= Damage;
+	if (bWasAlive)
+	{
+		SpeedScale = 0.6f; // wounded
+		if (USoundSubsystem* Sounds = GetWorld()->GetSubsystem<USoundSubsystem>())
+		{
+			Sounds->PlayAt(Health > 0.f ? TEXT("enemy_grunt") : TEXT("enemy_death"), GetActorLocation(), true, 0.12f);
+		}
+	}
+	if (Health > 0.f)
+	{
+		return;
+	}
+	if (bWasAlive)
+	{
+		StopActing();
+	}
+	GoLimp(); // no clip: physics carries the body
+	if (Data)
+	{
+		UEnemyAnimInstance::ThrowRagdoll(*GetMesh(), Origin, Strength);
+	}
+	else
+	{
+		const FVector Away = (GetActorLocation() - Origin).GetSafeNormal2D();
+		DummyBody->SetPhysicsLinearVelocity((Away + FVector(0.0, 0.0, 0.75)) * FMath::Lerp(200.f, 750.f, Strength));
+	}
+}
+
 UAnimSequence* AEnemySoldier::PickDeath(EHitZone Zone, const FVector& ShotDirection) const
 {
 	if (!Data || !Animation || GetVelocity().SizeSquared2D() > FMath::Square(200.0))
@@ -583,13 +620,7 @@ UAnimSequence* AEnemySoldier::PickDeath(EHitZone Zone, const FVector& ShotDirect
 void AEnemySoldier::Die(EHitZone Zone, const FVector& ShotDirection)
 {
 	UAnimSequence* Clip = PickDeath(Zone, ShotDirection); // before the state and speed change
-	SetState(EEnemyState::Dead);
-	FlashMesh->SetVisibility(false);
-	FlashLight->SetVisibility(false);
-	GetCharacterMovement()->DisableMovement();
-	GetCharacterMovement()->StopMovementImmediately();
-	GetCapsuleComponent()->SetCollisionEnabled(ECollisionEnabled::NoCollision);
-
+	StopActing();
 	if (Clip)
 	{
 		Animation->SetAdjustment(FPoseAdjustment());
@@ -600,6 +631,16 @@ void AEnemySoldier::Die(EHitZone Zone, const FVector& ShotDirection)
 	{
 		GoLimp();
 	}
+}
+
+void AEnemySoldier::StopActing()
+{
+	SetState(EEnemyState::Dead);
+	FlashMesh->SetVisibility(false);
+	FlashLight->SetVisibility(false);
+	GetCharacterMovement()->DisableMovement();
+	GetCharacterMovement()->StopMovementImmediately();
+	GetCapsuleComponent()->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 }
 
 void AEnemySoldier::UpdateDeath()
