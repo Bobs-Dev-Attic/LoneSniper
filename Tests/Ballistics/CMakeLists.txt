@@ -1,0 +1,8 @@
+cmake_minimum_required(VERSION 3.16)
+project(BallisticsTests CXX)
+set(CMAKE_CXX_STANDARD 17)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+add_executable(ballistics_tests ballistics_tests.cpp)
+target_include_directories(ballistics_tests PRIVATE ../../Source/LoneSniper)
+enable_testing()
+add_test(NAME ballistics COMMAND ballistics_tests)

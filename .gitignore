@@ -1,0 +1,15 @@
+Binaries/
+Build/
+DerivedDataCache/
+Intermediate/
+Saved/
+.vs/
+.idea/
+.vsconfig
+*.sln
+*.slnx
+*.suo
+*.VC.db
+Tests/**/build/
+# Blender backups
+*.blend1
