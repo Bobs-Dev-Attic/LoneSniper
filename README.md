@@ -1,1 +1,85 @@
 # LoneSniper
+
+Realistic single-player sniper game for PC. Unreal Engine 5, C++.
+
+## Setup (Windows)
+
+1. Install Visual Studio 2026 (or 2022, version 17.14 or newer) with the **Game development with C++** workload, and Git LFS (`git lfs install`).
+2. Clone the repository. If your engine is not 5.9, right-click `LoneSniper.uproject` > **Switch Unreal Engine version**.
+3. Right-click `LoneSniper.uproject` > **Generate Visual Studio project files**.
+4. Open the solution, select **Development Editor / Win64**, and build.
+5. Open the project and press **Play**. The test range is spawned from C++, so the editor viewport is empty until then.
+
+## Controls
+
+| Input | Action |
+|---|---|
+| WASD, mouse | Move, look |
+| Left mouse | Fire |
+| Right mouse (hold) | Scope |
+| Mouse wheel | Magnification, 5-25x |
+| Left Shift (hold) | Hold breath |
+| C | Crouch |
+| R | Reload |
+| Up / Down | Elevation turret, 0.1 mil per click |
+| Left / Right | Windage turret, 0.1 mil per click |
+| Page Up / Page Down | Zero range, 100 m steps |
+
+Enter `ls.DrawBallistics 1` in the console (`~`) to see bullet paths.
+
+## Layout
+
+| Path | Contents |
+|---|---|
+| `Source/LoneSniper/Ballistics` | `BallisticsCore.h` is the maths, free of Unreal; the subsystem flies the bullets |
+| `Source/LoneSniper/Weapons` | Rifle: magazine, bolt, zero, turrets |
+| `Source/LoneSniper/Player` | Character, input, scope, placeholder HUD |
+| `Source/LoneSniper/Range` | Test range and its game mode |
+| `Source/LoneSniper/Enemy` | Enemy behaviour, hit zones, animation blending and ragdoll |
+| `Content/Python` | Editor script that connects a character to the enemy |
+| `Tests` | Tests that run without Unreal |
+
+## Fighting the enemies
+
+Enemies react when a bullet lands within 20 m of them. They run to cover, then alternate between hiding and
+firing one to three shots. Their aim improves while you stay put and resets when you move 3 m. A shot landing
+within 3 m makes them duck. Health recovers after 6 seconds without a hit; when killed, the range restarts.
+Stand behind the tall wall to the right to be safe.
+
+## Enemy character
+
+Enemies are simple dummies until `/Game/Enemies/DA_Enemy` exists. To create it:
+
+1. **Mannequin:** Content Drawer > **Add** > **Add Feature or Content Pack** > **Third Person**.
+   **Mixamo:** download the character as FBX, and each clip as FBX *without skin* with **In Place** ticked.
+   Import the character into `/Game/Mixamo/<name>`, then the clips, choosing the character's skeleton.
+   Name the clips after what they show, such as `Rifle Idle`, `Rifle Walk`, `Rifle Run`, `Rifle Aiming Idle` and `Idle Crouching`.
+2. Window > **Output Log**, switch the command box to **Python**, and enter one of:
+
+   ```
+   import setup_enemy; setup_enemy.run("/Game/Characters/Mannequins")
+   import setup_enemy; setup_enemy.run("/Game/Mixamo/<name>")
+   ```
+3. The log lists the clips it chose. Open `DA_Enemy` to change them, or the speeds if the feet slide.
+
+`Content/Characters` and `Content/Mixamo` are ignored by git because this repository is public and those
+files may not be redistributed on their own.
+
+## Ballistics
+
+Modelled: gravity, G7 drag, wind, air density, zeroing, penetration and ricochet.
+Not modelled: spin drift, Coriolis, aerodynamic jump.
+
+Flight is tested against [py_ballisticcalc](https://pypi.org/project/py-ballisticcalc/) from 100 to 1000 m.
+Penetration and ricochet values are tuned for gameplay, not measured.
+
+```
+cmake -S Tests/Ballistics -B Tests/Ballistics/build
+cmake --build Tests/Ballistics/build
+ctest --test-dir Tests/Ballistics/build --output-on-failure -C Debug
+```
+
+New ammunition: create a **Data Asset** of type `SniperAmmoData`. Surfaces: create a **Physical Material**
+of type `BallisticPhysicalMaterial`.
+
+Test the clip picker with `python Tests/Editor/test_setup_enemy.py`.
