@@ -18,6 +18,7 @@
 #include "Engine/World.h"
 #include "GameFramework/CharacterMovementComponent.h"
 #include "LoneSniper.h"
+#include "Materials/MaterialInstanceDynamic.h"
 #include "PhysicsEngine/BodyInstance.h"
 #include "PhysicsEngine/BodySetup.h"
 #include "UObject/ConstructorHelpers.h"
@@ -133,31 +134,31 @@ AEnemySoldier::AEnemySoldier()
 	DummyHead->SetRelativeScale3D(FVector(0.24));
 	OnlyBlockBullets(*DummyHead);
 
-	static ConstructorHelpers::FObjectFinder<UStaticMesh> Cube(TEXT("/Engine/BasicShapes/Cube.Cube"));
+	static ConstructorHelpers::FObjectFinder<UStaticMesh> M16(TEXT("/Game/Weapons/M16/SM_M16.SM_M16"));
 	Rifle = CreateDefaultSubobject<USceneComponent>(TEXT("Rifle"));
 	Rifle->SetupAttachment(GetCapsuleComponent());
-	auto AddPart = [this](const TCHAR* Name, UStaticMesh* Shape, const FVector& Centre, const FVector& SizeMetres)
+	auto AddPart = [this](const TCHAR* Name, UStaticMesh* Shape, const FVector& Location, const FVector& Scale)
 	{
 		UStaticMeshComponent* Part = CreateDefaultSubobject<UStaticMeshComponent>(Name);
 		Part->SetupAttachment(Rifle);
 		Part->SetStaticMesh(Shape);
-		Part->SetRelativeLocation(Centre);
-		Part->SetRelativeScale3D(SizeMetres);
+		Part->SetRelativeLocation(Location);
+		Part->SetRelativeScale3D(Scale);
 		Part->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 		return Part;
 	};
-	AddPart(TEXT("RifleBody"), Cube.Object, FVector(12.0, 0.0, 4.0), FVector(0.4, 0.05, 0.08));
-	AddPart(TEXT("RifleBarrel"), Cube.Object, FVector(45.0, 0.0, 5.0), FVector(0.3, 0.02, 0.02));
-	AddPart(TEXT("RifleStock"), Cube.Object, FVector(-18.0, 0.0, 2.0), FVector(0.24, 0.04, 0.1));
-	AddPart(TEXT("RifleMagazine"), Cube.Object, FVector(12.0, 0.0, -7.0), FVector(0.06, 0.03, 0.16));
+	AddPart(TEXT("RifleModel"), M16.Object, FVector::ZeroVector, FVector::OneVector);
 
 	// Large enough to spot from a few hundred metres through the scope.
-	FlashMesh = AddPart(TEXT("FlashMesh"), Sphere.Object, FVector(66.0, 0.0, 5.0), FVector(0.25, 0.15, 0.15));
+	FlashMesh = AddPart(TEXT("FlashMesh"), Sphere.Object, FVector(75.0, 0.0, 6.0), FVector(0.25, 0.15, 0.15));
+	static ConstructorHelpers::FObjectFinder<UMaterialInterface> Basic(
+		TEXT("/Engine/BasicShapes/BasicShapeMaterial.BasicShapeMaterial"));
+	FlashMesh->SetMaterial(0, Basic.Object);
 	FlashMesh->SetCastShadow(false);
 	FlashMesh->SetVisibility(false);
 	FlashLight = CreateDefaultSubobject<UPointLightComponent>(TEXT("FlashLight"));
 	FlashLight->SetupAttachment(Rifle);
-	FlashLight->SetRelativeLocation(FVector(75.0, 0.0, 5.0));
+	FlashLight->SetRelativeLocation(FVector(84.0, 0.0, 6.0));
 	FlashLight->SetIntensity(50000.f);
 	FlashLight->SetLightColor(FLinearColor(1.f, 0.7f, 0.35f));
 	FlashLight->SetVisibility(false);
@@ -184,6 +185,10 @@ void AEnemySoldier::BeginPlay()
 		Ammo->MuzzleSpeed = 930.0;
 		Ammo->MuzzleSpeedDeviation = 5.0;
 		Ammo->G7BallisticCoefficient = 0.151;
+	}
+	if (UMaterialInstanceDynamic* Fire = FlashMesh->CreateAndSetMaterialInstanceDynamic(0))
+	{
+		Fire->SetVectorParameterValue(TEXT("Color"), FLinearColor(1.f, 0.55f, 0.05f));
 	}
 	ApplyAppearance();
 	if (UBallisticsSubsystem* Subsystem = GetWorld()->GetSubsystem<UBallisticsSubsystem>())
@@ -456,7 +461,7 @@ void AEnemySoldier::HoldRifleInHands(bool bAiming, const FRotator& AimDirection,
 	// While reloading, the left hand lets go of the rifle.
 	const FTransform Carried(bReloading ? Body->GetSocketQuaternion(RightHandBone) * RifleInHand
 		: (Left - Right).ToOrientationQuat(), Right);
-	const FTransform Aimed(LastAim, Body->GetSocketLocation(HeadBone) + LastAim.RotateVector(FVector(22.0, 4.0, -5.0)));
+	const FTransform Aimed(LastAim, Body->GetSocketLocation(HeadBone) + LastAim.RotateVector(FVector(15.0, 4.0, -6.0)));
 	FTransform Gun;
 	Gun.Blend(Carried, Aimed, FMath::SmoothStep(0.f, 1.f, AimBlend));
 	Rifle->SetWorldLocationAndRotation(Gun.GetLocation(), Gun.GetRotation());
@@ -474,8 +479,8 @@ void AEnemySoldier::HoldRifleInHands(bool bAiming, const FRotator& AimDirection,
 				GetActorRotation().RotateVector(FVector(0.0, 0.7 * Out, -1.0))).GetSafeNormal();
 			Goal.Alpha = FMath::SmoothStep(0.f, 1.f, AimBlend);
 		};
-		AddHand(LeftHandBone, FVector(19.0, -3.0, 1.0), -1.0);
-		AddHand(RightHandBone, FVector(0.0, 0.0, -2.0), 1.0);
+		AddHand(LeftHandBone, FVector(27.0, -2.0, -6.0), -1.0);
+		AddHand(RightHandBone, FVector(-1.0, 1.0, -7.0), 1.0);
 	}
 	Animation->SetAdjustment(Pose);
 }

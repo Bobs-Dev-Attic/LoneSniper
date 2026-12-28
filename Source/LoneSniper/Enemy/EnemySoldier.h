@@ -121,7 +121,7 @@ private:
 	UPROPERTY(VisibleAnywhere, Category = "Enemy")
 	TObjectPtr<UStaticMeshComponent> DummyHead;
 
-	/** Placeholder rifle; +X is the muzzle and the origin is the grip. */
+	/** +X is the muzzle and the origin is the wrist of the hand on the grip. */
 	UPROPERTY(VisibleAnywhere, Category = "Enemy")
 	TObjectPtr<USceneComponent> Rifle;
 
