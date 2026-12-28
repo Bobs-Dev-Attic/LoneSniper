@@ -1,19 +1,24 @@
-"""Makes a generated character the player: one with a skeleton but no animations of its own.
+"""Makes a generated character the player or the enemy: one with a skeleton but no animations of its own.
 
 The skeleton must use Unreal's mannequin bone names (pelvis, spine_01, upperarm_l ...). In Unreal:
 Window > Output Log, switch the command box from Cmd to Python, then:
 
     import setup_generated; setup_generated.run("C:/path/SK_Character_00001_.fbx", "GreenSoldier")
 
-The animations are copied from a Mixamo character that is already in the project. To go back to
-that character: import setup_player; setup_player.use("/Game/Mixamo/Ch15")
+    import setup_generated; setup_generated.run("C:/path/SK_Character_00002_.fbx", "DarkSoldier", enemy=True)
+
+The animations are copied from the Mixamo player or enemy that is already in the project. To go back:
+
+    import setup_player; setup_player.use("/Game/Mixamo/Ch15")
+    import setup_enemy; setup_enemy.run("/Game/Mixamo/Vanguard")
 """
 
 import os
 
 import setup_player
 
-DONOR = "/Game/Mixamo/Ch15"
+PLAYER_CLIPS = "/Game/Mixamo/Ch15"
+ENEMY_CLIPS = "/Game/Mixamo/Vanguard"
 MATERIAL = "/Game/Player/M_Generated"
 
 
@@ -139,9 +144,11 @@ def _level_feet(control, mesh):
         control.set_rotation_offset_for_retarget_pose_bone(foot, turned.inversed() * level, side_of)
 
 
-def _copy_clips(source, target, folder):
-    """Remakes the source character's clips for the target."""
+def _copy_clips(donor, target, folder):
+    """Remakes the clips of the character in the donor folder for the target."""
     import unreal
+
+    source = setup_player._assets(donor, unreal.SkeletalMesh)[0]
 
     sides = unreal.RetargetSourceOrTarget
     retargeter = _new(folder, "RTG_Mixamo", unreal.IKRetargeter, unreal.IKRetargetFactory())
@@ -163,11 +170,12 @@ def _copy_clips(source, target, folder):
     control.auto_align_all_bones(sides.TARGET)
     _level_feet(control, target)
 
-    # Hips and feet go where they were in the clip. Otherwise the feet hover in a crouch and
-    # stand too close together, because the hips are narrower and the legs longer.
+    # Feet go where they were in the clip. Otherwise they hover and stand too close together,
+    # because the hips are narrower. The hips go there too, but at a height that suits the legs.
     hips = control.get_op_controller(names.index("Pelvis Motion"))
     settings = hips.get_settings()
     settings.set_editor_property("blend_to_source_translation", 1.0)
+    settings.set_editor_property("blend_to_source_translation_weights", unreal.Vector(1, 1, 0))
     hips.set_settings(settings)
     lift = _height(target, "foot_l") - _height(source, "LeftFoot")
     feet = next(control.get_op_controller(i) for i in range(control.get_num_retarget_ops())
@@ -186,15 +194,15 @@ def _copy_clips(source, target, folder):
     inputs = unreal.IKRetargetBatchOperationInputs()
     inputs.set_editor_properties({
         "assets_to_retarget": [unreal.EditorAssetLibrary.find_asset_data(clip.get_path_name())
-                               for clip in setup_player._assets(DONOR, unreal.AnimSequence)],
+                               for clip in setup_player._assets(donor, unreal.AnimSequence)],
         "source_mesh": source, "target_mesh": target, "ik_retarget_asset": retargeter,
         "target_path": f"{folder}/Animations", "overwrite_existing_files": True,
     })
     made = unreal.IKRetargetBatchOperation.run_batch_retarget(inputs)
-    unreal.log(f"setup_generated: copied {len(made)} clips from {DONOR}")
+    unreal.log(f"setup_generated: copied {len(made)} clips from {donor}")
 
 
-def run(character, name):
+def run(character, name, enemy=False):
     import unreal
 
     folder = f"/Game/Characters/{name}"  # ignored by git: the clips are Mixamo's
@@ -202,6 +210,11 @@ def run(character, name):
         setup_player._import(character, folder, name)
     mesh = setup_player._assets(folder, unreal.SkeletalMesh)[0]
     _paint(mesh, folder, os.path.splitext(character)[0])
-    _copy_clips(setup_player._assets(DONOR, unreal.SkeletalMesh)[0], mesh, folder)
+    _copy_clips(ENEMY_CLIPS if enemy else PLAYER_CLIPS, mesh, folder)
     unreal.EditorAssetLibrary.save_directory(folder, only_if_is_dirty=False, recursive=True)
-    setup_player.use(folder)
+    if enemy:
+        import setup_enemy
+
+        setup_enemy.run(folder)
+    else:
+        setup_player.use(folder)

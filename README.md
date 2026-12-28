@@ -90,16 +90,18 @@ The clips are optional: the code puts the hands on the rifle, leans the back and
 
 ### A generated character
 
-A character made with ComfyUI can be the player if it is an FBX with a skeleton that uses Unreal's bone names
+A character made with ComfyUI can be the player or the enemy if it is an FBX with a skeleton that uses Unreal's bone names
 (`pelvis`, `spine_01`, `upperarm_l` ...). Keep its `_BaseColor`, `_Normal` and `_ORM` pictures beside it, and enter:
 
 ```
 import setup_generated; setup_generated.run("C:/path/SK_Character_00001_.fbx", "GreenSoldier")
+import setup_generated; setup_generated.run("C:/path/SK_Character_00002_.fbx", "DarkSoldier", enemy=True)
 ```
 
-It gets copies of the clips of the Mixamo character in `/Game/Mixamo/Ch15`, fitted to its own body, and goes
+It gets copies of the clips of the Mixamo player (`/Game/Mixamo/Ch15`) or enemy (`/Game/Mixamo/Vanguard`), fitted to its own body, and goes
 into `Content/Characters`, which git ignores. Run the line again after adding clips to the Mixamo character.
-To switch back: `import setup_player; setup_player.use("/Game/Mixamo/Ch15")`.
+To switch back: `import setup_player; setup_player.use("/Game/Mixamo/Ch15")` or
+`import setup_enemy; setup_enemy.run("/Game/Mixamo/Vanguard")`.
 
 ## Terrain
 
