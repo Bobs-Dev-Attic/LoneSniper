@@ -1,6 +1,7 @@
 #include "Enemy/EnemySoldier.h"
 
 #include "Animation/AnimSequence.h"
+#include "AssetRegistry/AssetRegistryModule.h"
 #include "Audio/SoundSubsystem.h"
 #include "Ballistics/BallisticPhysicalMaterial.h"
 #include "Ballistics/BallisticsRandom.h"
@@ -25,6 +26,38 @@ namespace
 {
 constexpr float DefaultWalkSpeed = 150.f;
 constexpr float DefaultRunSpeed = 400.f;
+
+bool IsUsable(const UEnemyCharacterData* Look)
+{
+	if (Look && Look->Mesh && Look->Mesh->GetPhysicsAsset())
+	{
+		return true;
+	}
+	UE_LOG(LogTemp, Warning, TEXT("%s needs a mesh with a physics asset."), *GetNameSafe(Look));
+	return false;
+}
+
+/** The next look in /Game/Enemies, starting with a random one, so that enemies near each other differ. */
+UEnemyCharacterData* NextLook()
+{
+	IAssetRegistry& Registry = FAssetRegistryModule::GetRegistry();
+	Registry.ScanPathsSynchronous({TEXT("/Game/Enemies")});
+	TArray<FAssetData> Assets;
+	Registry.GetAssetsByPath(TEXT("/Game/Enemies"), Assets);
+	Assets.Sort([](const FAssetData& A, const FAssetData& B) { return A.AssetName.LexicalLess(B.AssetName); });
+
+	TArray<UEnemyCharacterData*> Looks;
+	for (const FAssetData& Asset : Assets)
+	{
+		UEnemyCharacterData* Look = Cast<UEnemyCharacterData>(Asset.GetAsset());
+		if (Look && IsUsable(Look))
+		{
+			Looks.Add(Look);
+		}
+	}
+	static uint32 Turn = FMath::Rand();
+	return Looks.IsEmpty() ? nullptr : Looks[Turn++ % Looks.Num()];
+}
 
 /** Understands both Unreal (spine_03) and Mixamo (mixamorig:Spine2) bone names. */
 EHitZone ZoneOfBone(FName Bone)
@@ -69,7 +102,6 @@ void OnlyBlockBullets(UPrimitiveComponent& Component)
 AEnemySoldier::AEnemySoldier()
 {
 	PrimaryActorTick.bCanEverTick = true;
-	Appearance = TSoftObjectPtr<UEnemyCharacterData>(FSoftObjectPath(TEXT("/Game/Enemies/DA_Enemy.DA_Enemy")));
 
 	// Bullets hit the body, not the movement capsule around it.
 	GetCapsuleComponent()->SetCollisionResponseToChannel(ECC_Bullet, ECR_Ignore);
@@ -166,14 +198,10 @@ void AEnemySoldier::ApplyAppearance()
 	DummyBody->SetPhysMaterialOverride(Flesh);
 	DummyHead->SetPhysMaterialOverride(Flesh);
 
-	Data = Appearance.LoadSynchronous();
-	if (Data && (!Data->Mesh || !Data->Mesh->GetPhysicsAsset()))
+	Data = Appearance.IsNull() ? NextLook() : Appearance.LoadSynchronous();
+	if (!Data || !IsUsable(Data))
 	{
-		UE_LOG(LogTemp, Warning, TEXT("%s needs a mesh with a physics asset; showing the dummy."), *Data->GetName());
 		Data = nullptr;
-	}
-	if (!Data)
-	{
 		return;
 	}
 

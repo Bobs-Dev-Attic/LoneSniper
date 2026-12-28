@@ -53,7 +53,8 @@ sets off other barrels; walls shield whoever is behind them. Damage and radius a
 
 ## Enemy character
 
-Enemies are simple dummies until `/Game/Enemies/DA_Enemy` exists. To create it:
+Enemies are simple dummies until `/Game/Enemies/DA_Enemy` exists. When that folder holds several looks, the
+enemies take turns through them; delete a look to stop using it. To create one:
 
 1. **Mannequin:** Content Drawer > **Add** > **Add Feature or Content Pack** > **Third Person**.
    **Mixamo:** download the character as FBX, and each clip as FBX *without skin* with **In Place** ticked.
@@ -70,6 +71,7 @@ Enemies are simple dummies until `/Game/Enemies/DA_Enemy` exists. To create it:
    import setup_enemy; setup_enemy.run("/Game/Mixamo/<name>")
    ```
 3. The log lists the clips it chose. Open `DA_Enemy` to change them, or the speeds if the feet slide.
+   To add a look instead of replacing that one, name it: `setup_enemy.run("/Game/Mixamo/<name>", look="DA_Enemy_<name>")`.
 
 `Content/Characters` and `Content/Mixamo` are ignored by git because this repository is public and those
 files may not be redistributed on their own.
@@ -95,7 +97,7 @@ A character made with ComfyUI can be the player or the enemy if it is an FBX wit
 
 ```
 import setup_generated; setup_generated.run("C:/path/SK_Character_00001_.fbx", "GreenSoldier")
-import setup_generated; setup_generated.run("C:/path/SK_Character_00002_.fbx", "DarkSoldier", enemy=True)
+import setup_generated; setup_generated.run("C:/path/SK_Character_00004_.fbx", "Fighter1", look="DA_Enemy_Fighter1")
 ```
 
 It gets copies of the clips of the Mixamo player (`/Game/Mixamo/Ch15`) or enemy (`/Game/Mixamo/Vanguard`), fitted to its own body, and goes

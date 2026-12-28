@@ -5,7 +5,9 @@ Window > Output Log, switch the command box from Cmd to Python, then:
 
     import setup_generated; setup_generated.run("C:/path/SK_Character_00001_.fbx", "GreenSoldier")
 
-    import setup_generated; setup_generated.run("C:/path/SK_Character_00002_.fbx", "DarkSoldier", enemy=True)
+or, to add a look for the enemies, who take turns through all of them:
+
+    import setup_generated; setup_generated.run("C:/path/SK_Character_00004_.fbx", "Fighter1", look="DA_Enemy_Fighter1")
 
 The animations are copied from the Mixamo player or enemy that is already in the project. To go back:
 
@@ -202,7 +204,8 @@ def _copy_clips(donor, target, folder):
     unreal.log(f"setup_generated: copied {len(made)} clips from {donor}")
 
 
-def run(character, name, enemy=False):
+def run(character, name, look=None):
+    """Makes the character the player, or the enemy look with the given name (DA_Enemy is the first)."""
     import unreal
 
     folder = f"/Game/Characters/{name}"  # ignored by git: the clips are Mixamo's
@@ -210,11 +213,11 @@ def run(character, name, enemy=False):
         setup_player._import(character, folder, name)
     mesh = setup_player._assets(folder, unreal.SkeletalMesh)[0]
     _paint(mesh, folder, os.path.splitext(character)[0])
-    _copy_clips(ENEMY_CLIPS if enemy else PLAYER_CLIPS, mesh, folder)
+    _copy_clips(ENEMY_CLIPS if look else PLAYER_CLIPS, mesh, folder)
     unreal.EditorAssetLibrary.save_directory(folder, only_if_is_dirty=False, recursive=True)
-    if enemy:
+    if look:
         import setup_enemy
 
-        setup_enemy.run(folder)
+        setup_enemy.run(folder, look=look)
     else:
         setup_player.use(folder)

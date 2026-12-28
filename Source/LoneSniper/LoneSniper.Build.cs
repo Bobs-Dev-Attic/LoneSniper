@@ -10,9 +10,10 @@ public class LoneSniper : ModuleRules
 		{
 			"Core", "CoreUObject", "Engine", "InputCore", "EnhancedInput", "PhysicsCore", "AnimationCore", "Landscape"
 		});
+		PrivateDependencyModuleNames.Add("AssetRegistry"); // the enemies' looks
 		if (Target.bBuildEditor)
 		{
-			PrivateDependencyModuleNames.AddRange(new string[] { "UnrealEd", "AssetRegistry", "MeshDescription" }); // TerrainBuilder
+			PrivateDependencyModuleNames.AddRange(new string[] { "UnrealEd", "MeshDescription" }); // TerrainBuilder
 		}
 	}
 }

@@ -1,4 +1,4 @@
-"""Builds /Game/Enemies/DA_Enemy from the characters and animations in a folder.
+"""Builds an enemy look, /Game/Enemies/DA_Enemy, from the characters and animations in a folder.
 
 In Unreal: Window > Output Log, switch the command box from Cmd to Python, then:
 
@@ -9,7 +9,11 @@ Or import a Mixamo character and a folder of its clips from disk first:
 
     import setup_enemy; setup_enemy.import_fbx("C:/path/Vanguard.fbx", "C:/path/clips")
 
-Clips are chosen by name. Open DA_Enemy afterwards to check or change them.
+The enemies take turns through all the looks in /Game/Enemies. To add one instead of replacing DA_Enemy, name it:
+
+    import setup_enemy; setup_enemy.run("/Game/Mixamo/Soldier", look="DA_Enemy_Soldier")
+
+Clips are chosen by name. Open the look afterwards to check or change them.
 """
 
 import re
@@ -67,7 +71,7 @@ def import_fbx(character, clips):
         run(folder)
 
 
-def run(folder, mesh_name=None):
+def run(folder, mesh_name=None, look="DA_Enemy"):
     import unreal
 
     registry = unreal.AssetRegistryHelpers.get_asset_registry()
@@ -94,14 +98,14 @@ def run(folder, mesh_name=None):
         and str(a.get_tag_value("AdditiveAnimType")) in ("AAT_None", "None", "")
     }
 
-    path = "/Game/Enemies/DA_Enemy"
+    path = f"/Game/Enemies/{look}"
     if unreal.EditorAssetLibrary.does_asset_exist(path):
         data = unreal.EditorAssetLibrary.load_asset(path)
     else:
         factory = unreal.DataAssetFactory()
         factory.set_editor_property("data_asset_class", unreal.EnemyCharacterData)
         data = unreal.AssetToolsHelpers.get_asset_tools().create_asset(
-            "DA_Enemy", "/Game/Enemies", unreal.EnemyCharacterData, factory
+            look, "/Game/Enemies", unreal.EnemyCharacterData, factory
         )
 
     data.set_editor_property("mesh", mesh.get_asset())

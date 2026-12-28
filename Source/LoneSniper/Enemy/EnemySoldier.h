@@ -53,7 +53,7 @@ public:
 protected:
 	virtual void BeginPlay() override;
 
-	/** A simple dummy is shown while this asset does not exist. */
+	/** Empty: the enemies take turns through the looks in /Game/Enemies. Without any, a simple dummy is shown. */
 	UPROPERTY(EditAnywhere, Category = "Enemy")
 	TSoftObjectPtr<UEnemyCharacterData> Appearance;
 
