@@ -1,0 +1,4 @@
+Id,Kind,Seconds,Prompt
+explosion_near,one-shot,4,"a steel fuel barrel exploding close by, a huge sharp bang with a deep bass thump and a roar of burning fuel, small metal pieces landing afterwards, outdoors in a wide open field, no voices, no music"
+explosion_far,one-shot,5,"a fuel barrel exploding several hundred metres away, a deep heavy boom with a long low rumble rolling across a wide open field, no sharp crack, no voices, no music"
+explosion_debris,one-shot,2,"an empty steel oil drum falling from the air onto hard soil, a hollow metallic clang and two smaller bounces, outdoors in a quiet field, no voices, no music"

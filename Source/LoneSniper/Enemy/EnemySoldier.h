@@ -53,7 +53,7 @@ public:
 protected:
 	virtual void BeginPlay() override;
 
-	/** A simple dummy is shown while this asset does not exist. */
+	/** Empty: the enemies take turns through the looks in /Game/Enemies. Without any, a simple dummy is shown. */
 	UPROPERTY(EditAnywhere, Category = "Enemy")
 	TSoftObjectPtr<UEnemyCharacterData> Appearance;
 
@@ -83,6 +83,10 @@ protected:
 	UPROPERTY(EditAnywhere, Category = "Enemy|Shooting")
 	double SpreadPerShot = 0.85;
 
+	/** Shots before reloading in cover, if there is a clip for it. */
+	UPROPERTY(EditAnywhere, Category = "Enemy|Shooting", meta = (ClampMin = "1"))
+	int32 MagazineSize = 10;
+
 	/** Push on the ragdoll, kg cm/s. A real bullet gives under 1000; more reads better. */
 	UPROPERTY(EditAnywhere, Category = "Enemy")
 	float HitImpulse = 3000.f;
@@ -101,8 +105,14 @@ private:
 	bool CanSeeThreat() const;
 	void Shoot();
 	void HoldRifle(float DeltaSeconds);
+	void HoldRifleInHands(bool bAiming, const FRotator& AimDirection, float DeltaSeconds);
 	FVector GetFiringPoint() const;
-	void Die();
+	void Die(EHitZone Zone, const FVector& ShotDirection);
+	void StopActing();
+	void TakeBlast(float Damage, float Strength, const FVector& Origin);
+	UAnimSequence* PickDeath(EHitZone Zone, const FVector& ShotDirection) const;
+	void UpdateDeath();
+	void GoLimp();
 	EHitZone FindHitZone(const FHitResult& Hit, const FVector& Direction) const;
 
 	UPROPERTY(VisibleAnywhere, Category = "Enemy")
@@ -111,7 +121,7 @@ private:
 	UPROPERTY(VisibleAnywhere, Category = "Enemy")
 	TObjectPtr<UStaticMeshComponent> DummyHead;
 
-	/** Placeholder rifle; +X is the muzzle and the origin is the grip. */
+	/** +X is the muzzle and the origin is the wrist of the hand on the grip. */
 	UPROPERTY(VisibleAnywhere, Category = "Enemy")
 	TObjectPtr<USceneComponent> Rifle;
 
@@ -137,7 +147,17 @@ private:
 	float SpeedScale = 1.f;
 	float CombatTimer = 0.f;
 	float FlashTimer = 0.f;
+	bool bLimp = false; // dead and simulated
+	bool bOnGround = false; // dead and landed
+	float AimBlend = 0.f; // 0 carrying the rifle, 1 at the shoulder
+	FRotator LastAim = FRotator::ZeroRotator;
+	FName HeadBone;
+	FName LeftHandBone;
+	FName RightHandBone;
 	double Spread = 0.0; // milliradians
 	int32 PatrolIndex = 0;
-	int32 ShotsLeft = 0;
+	int32 ShotsLeft = 0; // before hiding again
+	int32 Rounds = 0;
+	bool bReloading = false;
+	FQuat RifleInHand = FQuat::Identity; // while reloading
 };

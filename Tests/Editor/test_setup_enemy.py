@@ -3,7 +3,7 @@ import sys
 import unittest
 
 sys.path.insert(0, str(pathlib.Path(__file__).parents[2] / "Content" / "Python"))
-from setup_enemy import pick
+from setup_enemy import pick, pick_deaths, pick_reload
 
 
 class PickTest(unittest.TestCase):
@@ -26,6 +26,20 @@ class PickTest(unittest.TestCase):
             pick(["Rifle Idle", "Rifle Aiming Idle", "Walk With Rifle", "Rifle Run", "Idle Crouching", "Rifle Turn", "Firing Rifle"]),
             {"idle": "Rifle Idle", "walk": "Walk With Rifle", "run": "Rifle Run", "aim": "Rifle Aiming Idle",
              "cover": "Idle Crouching"})
+
+    def test_deaths(self):
+        body, behind, heads = pick_deaths(["Dying_2", "Rifle_Idle", "MM_Death_Front_01", "Dying_1",
+                                   "Death_From_Back_Headshot", "Death_Crouching_Headshot_Front",
+                                           "Death_From_Front_Headshot", "Death_From_The_Back"])
+        self.assertEqual(body, ["Dying_1", "Dying_2", "MM_Death_Front_01"])
+        self.assertEqual(behind, ["Death_From_The_Back"])
+        self.assertEqual(heads, {"headshot_front": "Death_From_Front_Headshot",
+                                 "headshot_back": "Death_From_Back_Headshot",
+                                 "headshot_crouching": "Death_Crouching_Headshot_Front"})
+
+    def test_reload(self):
+        self.assertEqual(pick_reload(["Reloading_Standing", "Reloading_Crouching"]), "Reloading_Crouching")
+        self.assertIsNone(pick_reload(["Reloading_Standing"]))
 
     def test_nothing_found(self):
         self.assertEqual(pick([]), dict.fromkeys(("idle", "walk", "run", "aim", "cover")))

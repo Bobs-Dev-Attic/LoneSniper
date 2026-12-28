@@ -31,12 +31,17 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Ballistics", meta = (ClampMin = "0", ClampMax = "1"))
 	double RicochetEnergy = 0.5;
 
+	/** What a hit sounds like: dirt, wood, concrete, steel or flesh. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Ballistics")
+	FName Surface = TEXT("concrete");
+
 	static UBallisticPhysicalMaterial* MakeFlesh(UObject* Outer)
 	{
 		UBallisticPhysicalMaterial* Flesh = NewObject<UBallisticPhysicalMaterial>(Outer);
 		Flesh->BulletStrengthMPa = 1.0;
 		Flesh->BulletDensity = 1060.0;
 		Flesh->RicochetAngleDegrees = 0.0;
+		Flesh->Surface = TEXT("flesh");
 		return Flesh;
 	}
 };

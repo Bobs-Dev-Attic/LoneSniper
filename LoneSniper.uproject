@@ -1,6 +1,6 @@
 {
 	"FileVersion": 3,
-	"EngineAssociation": "5.9",
+	"EngineAssociation": "5.8",
 	"Category": "Games",
 	"Description": "Realistic single-player sniper game",
 	"Modules": [
@@ -8,6 +8,7 @@
 	],
 	"Plugins": [
 		{ "Name": "EnhancedInput", "Enabled": true },
+		{ "Name": "ProceduralVegetationEditor", "Enabled": true },
 		{ "Name": "PythonScriptPlugin", "Enabled": true, "TargetAllowList": [ "Editor" ] }
 	]
 }

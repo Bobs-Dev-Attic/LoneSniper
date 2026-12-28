@@ -1,11 +1,19 @@
-"""Builds /Game/Enemies/DA_Enemy from the characters and animations in a folder.
+"""Builds an enemy look, /Game/Enemies/DA_Enemy, from the characters and animations in a folder.
 
 In Unreal: Window > Output Log, switch the command box from Cmd to Python, then:
 
     import setup_enemy; setup_enemy.run("/Game/Characters/Mannequins")
     import setup_enemy; setup_enemy.run("/Game/Mixamo/Soldier")
 
-Clips are chosen by name. Open DA_Enemy afterwards to check or change them.
+Or import a Mixamo character and a folder of its clips from disk first:
+
+    import setup_enemy; setup_enemy.import_fbx("C:/path/Vanguard.fbx", "C:/path/clips")
+
+The enemies take turns through all the looks in /Game/Enemies. To add one instead of replacing DA_Enemy, name it:
+
+    import setup_enemy; setup_enemy.run("/Game/Mixamo/Soldier", look="DA_Enemy_Soldier")
+
+Clips are chosen by name. Open the look afterwards to check or change them.
 """
 
 import re
@@ -36,7 +44,34 @@ def pick(names):
     return result
 
 
-def run(folder, mesh_name=None):
+def pick_deaths(names):
+    """Returns the body-shot clips, those for shots from behind, and the head-shot clips by role (or None)."""
+    deaths = sorted(n for n in names if re.search(r"death|dying", n.lower()))
+    heads = [n for n in deaths if re.search(r"head", n.lower())]
+    body = [n for n in deaths if n not in heads]
+    behind = [n for n in body if "back" in n.lower()]
+    return [n for n in body if n not in behind], behind, {
+        "headshot_front": next((n for n in heads if "front" in n.lower() and "crouch" not in n.lower()), None),
+        "headshot_back": next((n for n in heads if "back" in n.lower() and "crouch" not in n.lower()), None),
+        "headshot_crouching": next((n for n in heads if "crouch" in n.lower() and "back" not in n.lower()), None),
+    }
+
+
+def pick_reload(names):
+    """The enemy reloads crouched behind a wall, so other reload clips do not fit."""
+    return next((n for n in sorted(names) if re.search(r"reload", n.lower()) and re.search(r"crouch|kneel", n.lower())), None)
+
+
+def import_fbx(character, clips):
+    """Imports into /Game/Mixamo/<file name>, which git ignores, and makes it the enemy."""
+    import setup_player
+
+    folder = setup_player.import_character(character, clips)
+    if folder:
+        run(folder)
+
+
+def run(folder, mesh_name=None, look="DA_Enemy"):
     import unreal
 
     registry = unreal.AssetRegistryHelpers.get_asset_registry()
@@ -63,20 +98,35 @@ def run(folder, mesh_name=None):
         and str(a.get_tag_value("AdditiveAnimType")) in ("AAT_None", "None", "")
     }
 
-    path = "/Game/Enemies/DA_Enemy"
+    path = f"/Game/Enemies/{look}"
     if unreal.EditorAssetLibrary.does_asset_exist(path):
         data = unreal.EditorAssetLibrary.load_asset(path)
     else:
         factory = unreal.DataAssetFactory()
         factory.set_editor_property("data_asset_class", unreal.EnemyCharacterData)
         data = unreal.AssetToolsHelpers.get_asset_tools().create_asset(
-            "DA_Enemy", "/Game/Enemies", unreal.EnemyCharacterData, factory
+            look, "/Game/Enemies", unreal.EnemyCharacterData, factory
         )
 
     data.set_editor_property("mesh", mesh.get_asset())
     unreal.log(f"setup_enemy: mesh = {mesh.asset_name}, {len(clips)} usable clips")
+    import setup_player
+
     for role, name in pick(list(clips)).items():
+        if name and role in ("walk", "run"):
+            setup_player.match_speed(clips[name].get_asset(), data.get_editor_property(f"{role}_speed"), (0, 1))
         data.set_editor_property(role, clips[name].get_asset() if name else None)
         (unreal.log if name else unreal.log_warning)(f"setup_enemy: {role} = {name or 'NOT FOUND'}")
+    reload = pick_reload(clips)
+    data.set_editor_property("reload", clips[reload].get_asset() if reload else None)
+    unreal.log(f"setup_enemy: reload = {reload or 'none'}")
+    deaths, behind, headshots = pick_deaths(clips)
+    data.set_editor_property("deaths_from_behind", [clips[name].get_asset() for name in behind])
+    unreal.log(f"setup_enemy: deaths from behind = {', '.join(behind) or 'none'}")
+    data.set_editor_property("deaths", [clips[name].get_asset() for name in deaths])
+    unreal.log(f"setup_enemy: deaths = {', '.join(deaths) or 'none'}")
+    for role, name in headshots.items():
+        data.set_editor_property(role, clips[name].get_asset() if name else None)
+        unreal.log(f"setup_enemy: {role} = {name or 'none'}")
     unreal.EditorAssetLibrary.save_loaded_asset(data)
     unreal.log(f"setup_enemy: saved {path}. Press Play to see it.")
